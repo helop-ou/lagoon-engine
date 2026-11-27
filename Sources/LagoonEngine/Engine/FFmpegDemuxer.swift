@@ -149,6 +149,10 @@ nonisolated final class FFmpegDemuxer {
     /// Set once a seek ran out of time: later seeks start from a cluster.
     private var seeksFromClusters = false
     private var packet: UnsafeMutablePointer<AVPacket>?
+    /// Packets `open` read to look inside the first video access unit, in
+    /// order. The demux loop takes them before it reads on, so the look costs
+    /// no seek back. A seek drops them.
+    private var readAhead: [UnsafeMutablePointer<AVPacket>] = []
     private var videoStreamIndex: Int32 = -1
     private var videoTimeBase = AVRational(num: 1, den: 1)
     private var audioTimeBases: [Int32: AVRational] = [:]
@@ -824,6 +828,16 @@ nonisolated final class FFmpegDemuxer {
             filterNALLengthSize: filterNALLengthSize,
             firstRPU: firstRPU
         )
+        // Last of the looks at the bitstream: the ones above rewind, and
+        // this one leaves its packets for the demux loop.
+        let bitstreamMetadata = usesCompressedVideo
+            ? bitstreamStaticMetadata(
+                ctx: ctx,
+                streamIndex: bestVideo,
+                codecpar: videoPar,
+                lengthSize: videoUsesStartCodes ? nil : filterNALLengthSize
+            )
+            : HDRStaticMetadata()
         var videoDescription: CMFormatDescription? = if usesCompressedVideo {
             SampleBufferFactory.videoFormatDescription(
                 codecpar: videoPar,
@@ -844,6 +858,7 @@ nonisolated final class FFmpegDemuxer {
                 },
                 dolbyVisionOverride: dolbyVisionOverride,
                 firstRPUProfile: firstRPU?.profile,
+                bitstreamMetadata: bitstreamMetadata,
                 frameRate: videoFrameRate
             )
         } else {
@@ -1350,6 +1365,54 @@ nonisolated final class FFmpegDemuxer {
         return firstRPU
     }
 
+    /// HDR10 static metadata the container does not declare: from the SEI an
+    /// `hvcC` may carry, then from the first video access unit, where a disc
+    /// remux keeps it. The packets read on the way stay in `readAhead`.
+    /// Empty (no reads) unless the stream is HEVC in PQ with a value missing.
+    private func bitstreamStaticMetadata(
+        ctx: UnsafeMutablePointer<AVFormatContext>,
+        streamIndex: Int32,
+        codecpar: UnsafeMutablePointer<AVCodecParameters>,
+        lengthSize: Int?
+    ) -> HDRStaticMetadata {
+        var found = HDRStaticMetadata()
+        guard codecpar.pointee.codec_id == AV_CODEC_ID_HEVC,
+              codecpar.pointee.color_trc == AVCOL_TRC_SMPTE2084 else { return found }
+        let declared = SampleBufferFactory.containerStaticMetadata(codecpar)
+        guard !declared.isComplete else { return found }
+        if !videoUsesStartCodes, let extradata = codecpar.pointee.extradata, codecpar.pointee.extradata_size > 0 {
+            found = HDRStaticMetadata.read(hvcC: Data(bytes: extradata, count: Int(codecpar.pointee.extradata_size)))
+        }
+        // Without a length size the units of a length-prefixed packet cannot
+        // be told apart.
+        guard !declared.filled(from: found).isComplete, videoUsesStartCodes || lengthSize != nil else {
+            return found
+        }
+        while readAhead.count < Self.parameterSetProbeLimit, let probe = av_packet_alloc() {
+            guard av_read_frame(ctx, probe) >= 0 else {
+                var unused: UnsafeMutablePointer<AVPacket>? = probe
+                av_packet_free(&unused)
+                break
+            }
+            readAhead.append(probe)
+            guard probe.pointee.stream_index == streamIndex, let data = probe.pointee.data else { continue }
+            found = found.filled(from: HDRStaticMetadata.read(
+                hevcAccessUnit: UnsafeRawBufferPointer(start: data, count: Int(probe.pointee.size)),
+                nalLengthSize: lengthSize
+            ))
+            break
+        }
+        return found
+    }
+
+    private func freeReadAhead() {
+        for packet in readAhead {
+            var held: UnsafeMutablePointer<AVPacket>? = packet
+            av_packet_free(&held)
+        }
+        readAhead.removeAll()
+    }
+
     /// Walks one length-prefixed packet, keeping the first of each
     /// parameter-set NAL it finds.
     private static func collectParameterSets(
@@ -1386,6 +1449,7 @@ nonisolated final class FFmpegDemuxer {
         let timestamp = Int64(
             seconds * Double(videoTimeBase.den) / Double(max(videoTimeBase.num, 1))
         ) + (streamStartOffsets[videoStreamIndex] ?? 0)
+        freeReadAhead()
         // `avformat_seek_file` moves split HLS audio and video together; the
         // legacy seek could leave them apart. max_ts = target asks for the
         // keyframe at or before it.
@@ -1610,6 +1674,13 @@ nonisolated final class FFmpegDemuxer {
         _ ctx: UnsafeMutablePointer<AVFormatContext>,
         _ packet: UnsafeMutablePointer<AVPacket>
     ) -> Int32 {
+        if !readAhead.isEmpty {
+            var next: UnsafeMutablePointer<AVPacket>? = readAhead.removeFirst()
+            av_packet_unref(packet)
+            av_packet_move_ref(packet, next)
+            av_packet_free(&next)
+            return 0
+        }
         let started = ProcessInfo.processInfo.systemUptime
         let status = av_read_frame(ctx, packet)
         let finished = ProcessInfo.processInfo.systemUptime
@@ -2042,6 +2113,7 @@ nonisolated final class FFmpegDemuxer {
 
     func close() {
         freeHeldVideoPackets()
+        freeReadAhead()
         presentationOrder = nil
         pictureOrderReader = nil
         subtitlePackets.removeAll()
