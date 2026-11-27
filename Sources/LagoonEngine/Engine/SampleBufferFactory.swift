@@ -62,6 +62,7 @@ nonisolated enum SampleBufferFactory {
         parameterSets: BitstreamParameterSets? = nil,
         dolbyVisionOverride: AVDOVIDecoderConfigurationRecord? = nil,
         firstRPUProfile: UInt8? = nil,
+        bitstreamMetadata: HDRStaticMetadata = HDRStaticMetadata(),
         frameRate: Double = 0
     ) -> CMFormatDescription? {
         var codecType: CMVideoCodecType
@@ -118,10 +119,12 @@ nonisolated enum SampleBufferFactory {
         default:
             break
         }
-        if let masteringDisplay = masteringDisplayColorVolume(codecpar) {
+        // The container's values first: a muxer that wrote them meant them.
+        let staticMetadata = containerStaticMetadata(codecpar).filled(from: bitstreamMetadata)
+        if let masteringDisplay = staticMetadata.masteringDisplay {
             extensions[kCMFormatDescriptionExtension_MasteringDisplayColorVolume] = masteringDisplay
         }
-        if let contentLight = contentLightLevel(codecpar) {
+        if let contentLight = staticMetadata.contentLight {
             extensions[kCMFormatDescriptionExtension_ContentLightLevelInfo] = contentLight
         }
         if let ambient = ambientViewingEnvironment(codecpar) {
@@ -818,6 +821,14 @@ nonisolated enum SampleBufferFactory {
             return nil
         }
         return UnsafeRawPointer(data).loadUnaligned(as: T.self)
+    }
+
+    /// What the container declares, where libavformat keeps it.
+    static func containerStaticMetadata(_ codecpar: UnsafeMutablePointer<AVCodecParameters>) -> HDRStaticMetadata {
+        HDRStaticMetadata(
+            masteringDisplay: masteringDisplayColorVolume(codecpar),
+            contentLight: contentLightLevel(codecpar)
+        )
     }
 
     /// The 24-byte big-endian mdcv payload: primaries in G,B,R order at
