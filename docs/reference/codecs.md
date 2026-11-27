@@ -463,6 +463,15 @@ still caught. Anything unknown counts as 8-bit and stays on hardware.
   copies them into the description. The transfer function alone switches tvOS
   into HDR; without the rest, the display tone-maps from its own defaults
   instead of the master's.
+- The mastering display and content light level come from the container when
+  it declares them. Most HDR10 files do not: a disc remux carries them only in
+  the SEI of each key frame, libavformat reports none, and VideoToolbox does
+  not copy them from the bitstream onto the frames it decodes. So for HEVC in
+  PQ with a value missing, `HDRStaticMetadata` reads the SEI an `hvcC` may
+  hold, then the first video access unit. The packets read on the way to that
+  access unit are kept and handed to the demux loop in order, so the look
+  costs no seek back and no extra request. A seek drops them. AV1 and
+  software-decoded frames still take only the container's values.
 
 ### A stream that changes size
 
