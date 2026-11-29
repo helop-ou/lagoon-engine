@@ -89,18 +89,64 @@ generated signals.
 
 ### Atmos from E-AC3 JOC
 
-Verified on hardware. When FFmpeg reports `AV_PROFILE_EAC3_DDP_ATMOS`, the
-format description needs:
+When FFmpeg reports `AV_PROFILE_EAC3_DDP_ATMOS`, the track is described the
+way AVFoundation describes the same track read from an MP4:
 
-- the **`'ec+3'` media subtype** (Apple's "Enhanced AC-3 with JOC", no public
-  constant);
-- **`mChannelsPerFrame = 16`**, the HLS `CHANNELS="16/JOC"` presentation;
-- the synthesized `dec3` box (ETSI TS 102 366 Annex F) as magic cookie and
-  extension atom.
+- the ordinary **`ec-3`** media subtype with the stream's own channel count;
+- the synthesized `dec3` box (ETSI TS 102 366 Annex F) **whole, size and type
+  included**, as the magic cookie, with `flag_ec3_extension_type_a` set and a
+  complexity index of 16;
+- the box's payload as the `dec3` extension atom.
 
-Plain `ec-3` passthrough does not work, nor does
-`kAudioChannelLayoutTag_Atmos_9_1_6` alone or with `ec-3` and `dec3`: both
-decode only the DD+ core and report "Multichannel".
+The flag in the cookie is what engages Atmos. A device with the Atmos decoder
+renders the objects, and a device without it plays the 5.1 underneath.
+
+CoreAudio reads the cookie as a box. From the whole box
+`kAudioFormatProperty_FormatInfo` returns six channels and 1536 frames per
+packet. From the payload alone it returns what it returns for no cookie at
+all: one channel and no packet length.
+
+#### What this replaced
+
+The engine used to pass the payload alone, so the system never saw the flag.
+Atmos was reached another way instead: the `'ec+3'` subtype (Apple's "Enhanced
+AC-3 with JOC", no public constant) with `mChannelsPerFrame = 16`. That
+engaged Atmos on an Apple TV 4K. On a device with no decoder for `'ec+3'` the
+renderer failed on the first packet with
+`kAudioFormatUnsupportedDataFormatError` under AVFoundation's -11800, and a
+viewer's Apple TV HD reported that error at the start of an E-AC-3 title.
+
+The notes of that time also say that plain `ec-3` decoded only the DD+ core
+and reported "Multichannel", with or without
+`kAudioChannelLayoutTag_Atmos_9_1_6`. Those checks all ran with the payload as
+the cookie.
+
+#### Evidence, November 2026
+
+- **Apple TV 4K (3rd generation), tvOS 27.2, into a Samsung HW-QS700F over
+  eARC.** With this description the soundbar signals Atmos on an Atmos track.
+  It does not on the plain DD+ track of the same file, and it does again after
+  switching back. CoreAudio there lists `'ec+3'` among its decoders.
+- **macOS 26.7.** `'ec+3'` is missing from
+  `kAudioFormatProperty_DecodeFormatIDs` and `AudioConverterNew` refuses it.
+  The old description fails `AVSampleBufferAudioRenderer` on its first packet
+  with the error above, and this one plays, for the Atmos track and the plain
+  one. The simulators behave the same, which is how the tests reproduce the
+  fault.
+- **AVFoundation.** `AVAssetReaderTrackOutput` with no output settings hands
+  over an Atmos track as `ec-3` with six channels and the whole box as the
+  cookie, byte for byte what the engine now builds.
+
+Not checked: an Apple TV HD itself, and 7.1 E-AC-3 with Atmos, for want of a
+sample.
+
+`Fixtures/EAC3/atmos-flagged.mkv` is five seconds of a tone in 5.1 from
+FFmpeg's `eac3` encoder at 96 kbps, with every syncframe then flagged by hand:
+`addbsie` set, `addbsil` 1 and `addbsi` `01 10`. The 22 added bits come out of
+the zero padding before the frame's last 18 bits, and `crc2` is recomputed.
+FFmpeg reports the Atmos profile for it and decodes it, CRC checked, to the
+same PCM as before the change. It carries no objects, so it shows that a
+flagged track plays, never that Atmos is rendered.
 
 ### Timestamps
 
