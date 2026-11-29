@@ -88,9 +88,10 @@ nonisolated enum EngineCodecSupport {
             + "is decoded to PCM instead: the two together interrupted audio."),
         Audio(name: "E-AC-3", native: "kAudioFormatEnhancedAC3", note:
             "Passed through with a synthesized EC3SpecificBox."),
-        Audio(name: "E-AC-3 with Atmos", native: "'ec+3'", note:
-            "Joint object coding is passed through whole. Tagging it as "
-            + "ordinary E-AC-3 would have the system decode the core only."),
+        Audio(name: "E-AC-3 with Atmos", native: "kAudioFormatEnhancedAC3", note:
+            "Passed through whole, with the EC3SpecificBox flagging Atmos. A "
+            + "device that decodes Atmos renders the objects, and any other "
+            + "plays the 5.1 underneath."),
         Audio(name: "MP3", native: "kAudioFormatMPEGLayer3", note: "Passed through."),
         Audio(name: "Anything else", native: nil, note:
             "Decoded to linear PCM by the linked FFmpeg build, which is what "

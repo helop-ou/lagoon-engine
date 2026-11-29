@@ -6,8 +6,6 @@ import Libavutil
 
 nonisolated private let avNoPTS = Int64.min // AV_NOPTS_VALUE
 nonisolated private let eac3AtmosProfile: Int32 = 30 // AV_PROFILE_EAC3_DDP_ATMOS
-// Apple's media subtype for E-AC3 JOC; there is no public constant.
-nonisolated private let ec3JOCFormatID = AudioFormatID(0x6563_2B33) // 'ec+3'
 
 /// Turns FFmpeg codec parameters and packets into CoreMedia objects for the
 /// AVSampleBuffer* renderers.
@@ -329,7 +327,6 @@ nonisolated enum SampleBufferFactory {
         var formatID: AudioFormatID
         var cookie: Data?
         var atoms: [String: Data]?
-        var forcedChannels: UInt32?
         switch codecpar.pointee.codec_id {
         case AV_CODEC_ID_AAC:
             formatID = kAudioFormatMPEG4AAC
@@ -343,17 +340,12 @@ nonisolated enum SampleBufferFactory {
             formatID = kAudioFormatAC3
         case AV_CODEC_ID_EAC3:
             formatID = kAudioFormatEnhancedAC3
-            // Atmos needs the 'ec+3' subtype plus the 16-channel "16/JOC"
-            // presentation, as Apple's own descriptions have, with dec3 as
-            // the config. No Atmos channel layout tag: with it, or with plain
-            // ec-3, the system decodes only the DD+ core.
-            let isAtmos = codecpar.pointee.profile == eac3AtmosProfile
-            cookie = dec3Payload(codecpar: codecpar, atmos: isAtmos)
-            atoms = cookie.map { ["dec3": $0] }
-            if isAtmos {
-                formatID = ec3JOCFormatID
-                forcedChannels = 16
-            }
+            // Atmos is this same format: the box's extension flag is what
+            // tells the system to render the objects, and a device with no
+            // Atmos decoder plays the 5.1 underneath.
+            let payload = dec3Payload(codecpar: codecpar, atmos: codecpar.pointee.profile == eac3AtmosProfile)
+            cookie = payload.map(dec3Box)
+            atoms = payload.map { ["dec3": $0] }
         case AV_CODEC_ID_MP3:
             formatID = kAudioFormatMPEGLayer3
         default:
@@ -373,7 +365,7 @@ nonisolated enum SampleBufferFactory {
             mBytesPerPacket: 0,
             mFramesPerPacket: UInt32(framesPerPacket),
             mBytesPerFrame: 0,
-            mChannelsPerFrame: forcedChannels ?? UInt32(max(codecpar.pointee.ch_layout.nb_channels, 1)),
+            mChannelsPerFrame: UInt32(max(codecpar.pointee.ch_layout.nb_channels, 1)),
             mBitsPerChannel: 0,
             mReserved: 0
         )
@@ -455,6 +447,16 @@ nonisolated enum SampleBufferFactory {
         default:
             return nil
         }
+    }
+
+    /// The magic cookie CoreAudio reads for E-AC-3: the `dec3` box whole,
+    /// size and type included. It reads nothing from the payload alone.
+    private static func dec3Box(_ payload: Data) -> Data {
+        var box = Data()
+        append(UInt32(payload.count + 8), to: &box)
+        box.append(contentsOf: Array("dec3".utf8))
+        box.append(payload)
+        return box
     }
 
     /// EC3SpecificBox (dec3) per ETSI TS 102 366 Annex F, built as FFmpeg's

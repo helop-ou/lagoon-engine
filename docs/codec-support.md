@@ -34,7 +34,7 @@ format named.
 | AAC | kAudioFormatMPEG4AAC | Passed through with the stream's own AudioSpecificConfig. |
 | AC-3 | kAudioFormatAC3 | Passed through, except alongside software-decoded video, where it is decoded to PCM instead: the two together interrupted audio. |
 | E-AC-3 | kAudioFormatEnhancedAC3 | Passed through with a synthesized EC3SpecificBox. |
-| E-AC-3 with Atmos | 'ec+3' | Joint object coding is passed through whole. Tagging it as ordinary E-AC-3 would have the system decode the core only. |
+| E-AC-3 with Atmos | kAudioFormatEnhancedAC3 | Passed through whole, with the EC3SpecificBox flagging Atmos. A device that decodes Atmos renders the objects, and any other plays the 5.1 underneath. |
 | MP3 | kAudioFormatMPEGLayer3 | Passed through. |
 | Anything else | Linear PCM | Decoded to linear PCM by the linked FFmpeg build, which is what decides the real list — this engine keeps no allow-list. DTS, TrueHD, FLAC, Opus and Vorbis reach the renderer this way. TrueHD is never passed through, Atmos or not. |
 
