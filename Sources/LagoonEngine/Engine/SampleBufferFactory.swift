@@ -324,7 +324,7 @@ nonisolated enum SampleBufferFactory {
     }
 
     /// The description plus frames per packet (for fallback durations). AAC
-    /// needs its AudioSpecificConfig as the magic cookie.
+    /// needs its AudioSpecificConfig as the magic cookie, in an ES descriptor.
     static func audioFormatDescription(codecpar: UnsafeMutablePointer<AVCodecParameters>) -> (CMFormatDescription, framesPerPacket: Int)? {
         var formatID: AudioFormatID
         var cookie: Data?
@@ -334,7 +334,10 @@ nonisolated enum SampleBufferFactory {
         case AV_CODEC_ID_AAC:
             formatID = kAudioFormatMPEG4AAC
             if let extradata = codecpar.pointee.extradata, codecpar.pointee.extradata_size > 0 {
-                cookie = Data(bytes: extradata, count: Int(codecpar.pointee.extradata_size))
+                cookie = aacMagicCookie(
+                    audioSpecificConfig: Data(bytes: extradata, count: Int(codecpar.pointee.extradata_size)),
+                    bitRate: codecpar.pointee.bit_rate
+                )
             }
         case AV_CODEC_ID_AC3:
             formatID = kAudioFormatAC3
@@ -396,6 +399,39 @@ nonisolated enum SampleBufferFactory {
         }
         guard status == noErr, let description else { return nil }
         return (description, framesPerPacket)
+    }
+
+    /// The AudioSpecificConfig inside the ES descriptor MP4 stores it in
+    /// (ISO/IEC 14496-1, 7.2.6), which is the magic cookie CoreAudio expects
+    /// for AAC and what AVFoundation's own descriptions carry. Handed the
+    /// bare config, the renderer played stereo but took a second and a half
+    /// of 5.1 and never played it, with no error.
+    static func aacMagicCookie(audioSpecificConfig: Data, bitRate: Int64) -> Data {
+        // The four-byte expandable size, as MP4 muxers write it.
+        func descriptor(_ tag: UInt8, _ body: Data) -> Data {
+            let count = body.count
+            var data = Data([
+                tag,
+                UInt8(count >> 21 & 0x7F) | 0x80,
+                UInt8(count >> 14 & 0x7F) | 0x80,
+                UInt8(count >> 7 & 0x7F) | 0x80,
+                UInt8(count & 0x7F),
+            ])
+            data.append(body)
+            return data
+        }
+        let rate = UInt32(clamping: max(bitRate, 0))
+        let rateBytes = [UInt8(rate >> 24), UInt8(rate >> 16 & 0xFF), UInt8(rate >> 8 & 0xFF), UInt8(rate & 0xFF)]
+        // MPEG-4 audio, an audio stream, no buffer size, then the maximum
+        // and average bit rate, where zero means unknown.
+        var decoderConfig = Data([0x40, 0x15, 0, 0, 0] + rateBytes + rateBytes)
+        decoderConfig.append(descriptor(0x05, audioSpecificConfig))
+        // ES_ID 0 and no flags, then the decoder configuration and MP4's
+        // predefined sync layer.
+        var elementaryStream = Data([0, 0, 0])
+        elementaryStream.append(descriptor(0x04, decoderConfig))
+        elementaryStream.append(descriptor(0x06, Data([0x02])))
+        return descriptor(0x03, elementaryStream)
     }
 
     /// FFmpeg's parsed frame size (960-sample AAC included), else the codec's
