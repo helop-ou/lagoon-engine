@@ -10,7 +10,8 @@ Per-codec behaviour, timestamp handling and subtitles. The generated
 - Matroska stores h264 and hevc the way CoreMedia wants, so a packet becomes a
   sample buffer with no repacking.
 - CoreAudio takes aac, mp3, ac3 and eac3 compressed. ac3 and eac3 describe
-  themselves; aac needs its AudioSpecificConfig as the magic cookie.
+  themselves; aac needs its AudioSpecificConfig as the magic cookie, inside
+  an ES descriptor (see [The AAC magic cookie](#the-aac-magic-cookie)).
 - Packet cadence prefers FFmpeg's parsed `frame_size` and falls back by codec,
   including 576 samples for MPEG-2/2.5 Layer III at 24 kHz and below.
 - The CoreMedia block holds the packet's `AVBufferRef` (`av_buffer_ref`) and
@@ -54,6 +55,40 @@ plays, and it follows the stereo and 5.1 changes broadcast streams make,
 which a passthrough format fixed at open cannot. A TS clip whose AAC went
 stereo, 5.1, then stereo at 44.1 kHz stalled at 0.97 s on 1.0.11 and played
 all nine seconds after.
+
+#### The AAC magic cookie
+
+The magic cookie CoreAudio expects for AAC is the ES descriptor MP4 stores
+(ISO/IEC 14496-1), with the AudioSpecificConfig inside it as the decoder
+specific info. `SampleBufferFactory.aacMagicCookie` builds it from the
+stream's own config. Through 2.1.0 the engine handed over the bare config.
+Stereo played that way. 5.1 did not: `AVSampleBufferAudioRenderer` took about
+a second and a half and then never played it or asked for more, with no
+error, no flush notification and a status that stayed `rendering`, while the
+clock ran on.
+
+- **On the Apple TV 4K (3rd gen, tvOS 27.2) with AirPods**, a 5.1 AAC-LC film
+  in MP4 was silent. The engine's audio queue climbed to its 270-packet hard
+  water, the demuxer parked on it, video ran dry, and playback stalled 8.1 s
+  after every start. E-AC-3 5.1 on the same route played. With the
+  descriptor the film plays, still passed through, with nothing starved.
+- **A probe on macOS 26.7** over the built-in stereo speakers fed the
+  renderer the same packets, one per sample buffer as the engine does. With
+  the bare config, 5.1 from three encoders stopped after 71 packets. With the
+  descriptor it played. Stereo played either way. A channel layout in the
+  description, the AAC-LC format flag and the spatialization setting changed
+  nothing.
+- **AVFoundation's own description** of the stream, read with
+  `AVAssetReaderTrackOutput` and no output settings, carries the descriptor
+  as its cookie, and its buffers play.
+- **The simulator does not show the fault**: 5.1 plays there with the bare
+  config too, so no test plays it. `AACMagicCookieTests` pins the bytes, has
+  CoreAudio read the shape back out of the cookie, and checks a 5.1 track
+  through the demuxer (`Fixtures/SurroundAAC`: `sine` panned to 5.1 beside
+  `testsrc2`).
+
+A renderer that stops like this reports nothing, and the engine does not yet
+notice one: audio starvation is counted, not acted on.
 
 `AudioDecoderResampleTests` feeds synthetic frames that change shape; its
 opt-in test reads `LAGOON_LAYOUT_CHANGE_TS_FIXTURE_URL`. The fixture is three
