@@ -71,7 +71,8 @@ clock ran on.
   in MP4 was silent. The engine's audio queue climbed to its 270-packet hard
   water, the demuxer parked on it, video ran dry, and playback stalled 8.1 s
   after every start. E-AC-3 5.1 on the same route played. With the
-  descriptor the film plays, still passed through, with nothing starved.
+  descriptor the film played for nine minutes, still passed through, with
+  nothing starved, and then over HDMI to a soundbar the same way.
 - **A probe on macOS 26.7** over the built-in stereo speakers fed the
   renderer the same packets, one per sample buffer as the engine does. With
   the bare config, 5.1 from three encoders stopped after 71 packets. With the
