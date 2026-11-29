@@ -172,7 +172,9 @@ the cookie.
 - **Apple TV 4K (3rd generation), tvOS 27.2, into a Samsung HW-QS700F over
   eARC.** With this description the soundbar signals Atmos on an Atmos track.
   It does not on the plain DD+ track of the same file, and it does again after
-  switching back. CoreAudio there lists `'ec+3'` among its decoders.
+  switching back. With the payload alone as the cookie, flag set and still
+  `ec-3`, the Atmos track plays and the soundbar signals nothing. CoreAudio
+  there lists `'ec+3'` among its decoders.
 - **macOS 26.7.** `'ec+3'` is missing from
   `kAudioFormatProperty_DecodeFormatIDs` and `AudioConverterNew` refuses it.
   The old description fails `AVSampleBufferAudioRenderer` on its first packet
