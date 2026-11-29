@@ -43,6 +43,7 @@ let package = Package(
             path: "Tests/LagoonEngineTests",
             resources: [
                 .copy("Fixtures/ClosedCaptions"),
+                .copy("Fixtures/EAC3"),
                 .copy("Fixtures/ExtendedChroma"),
                 .copy("Fixtures/FilmGrain"),
                 .copy("Fixtures/HLSResume"),
