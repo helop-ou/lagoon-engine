@@ -83,11 +83,20 @@ clock ran on.
 - **AVFoundation's own description** of the stream, read with
   `AVAssetReaderTrackOutput` and no output settings, carries the descriptor
   as its cookie, and its buffers play.
-- **The simulator does not show the fault**: 5.1 plays there with the bare
-  config too, so no test plays it. `AACMagicCookieTests` pins the bytes, has
-  CoreAudio read the shape back out of the cookie, and checks a 5.1 track
-  through the demuxer (`Fixtures/SurroundAAC`: `sine` panned to 5.1 beside
-  `testsrc2`).
+- **HE-AAC fails outright with the bare config.** Its config is longer, to
+  declare the extension, and the renderer went to `failed` on the first
+  packet with AVFoundation's `-11800` over an unsupported-format status
+  (`fmt?`). HE-AAC and HE-AAC v2 did so in the probe, and both play with the
+  descriptor. A host had reported exactly that failure at the start of a
+  stereo AAC title. Plain AAC-LC in mono, in stereo and at 44.1 kHz played
+  either way.
+- **The simulator does not show the 5.1 fault**: 5.1 plays there with the
+  bare config too, so no test plays it. It does show the HE-AAC one, so
+  `AACMagicCookieTests` plays an HE-AAC track through the engine and expects
+  no renderer recovery. It also pins the bytes, has CoreAudio read the shape
+  back out of the cookie, and checks a 5.1 track through the demuxer
+  (`Fixtures/AAC`: `sine` beside `testsrc2`, panned to 5.1 in one file and
+  encoded as HE-AAC in the other).
 
 A renderer that stops like this reports nothing, and the engine does not yet
 notice one: audio starvation is counted, not acted on.
