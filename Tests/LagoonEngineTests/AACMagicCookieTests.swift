@@ -1,4 +1,5 @@
 import AudioToolbox
+import AVFoundation
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -14,7 +15,7 @@ struct AACMagicCookieTests {
     private static let surroundConfig = Data([0x11, 0xB0])
 
     private static func fixture() throws -> URL {
-        try #require(Bundle.module.url(forResource: "surround", withExtension: "mp4", subdirectory: "SurroundAAC"))
+        try #require(Bundle.module.url(forResource: "surround", withExtension: "mp4", subdirectory: "AAC"))
     }
 
     @Test func theConfigIsWrappedAsMP4StoresIt() {
@@ -83,5 +84,25 @@ struct AACMagicCookieTests {
         // extensions after the two bytes that give the shape.
         let config = cookie.dropFirst(5 + 3 + 5 + 13 + 5).dropLast(6)
         #expect(Array(config.prefix(2)) == [UInt8](Self.surroundConfig))
+    }
+
+    /// HE-AAC declares its extension in a longer config. With the bare
+    /// config the renderer failed outright on its first packet, with an
+    /// unsupported-format error under AVFoundation's -11800.
+    @MainActor
+    @Test func anHEAACTrackPlaysPassedThrough() async throws {
+        let url = try #require(Bundle.module.url(forResource: "he-aac", withExtension: "mkv", subdirectory: "AAC"))
+        SampleBufferPlayerEngine.mutesAudioForTesting = true
+        let engine = SampleBufferPlayerEngine()
+        var failure: String?
+        engine.onError = { failure = $0.message }
+        engine.prepare(url: url, startSeconds: 0, initialAudioOrdinal: nil)
+        engine.attach(displayLayer: AVSampleBufferDisplayLayer())
+
+        try await waitUntil { failure != nil || engine.audioRendererRecoveryCount > 0 || engine.timePosition > 2 }
+        #expect(failure == nil)
+        #expect(engine.audioOutputPathDiagnostic == "compressed")
+        #expect(engine.audioRendererRecoveryCount == 0)
+        await engine.shutdownAndRetire()
     }
 }
