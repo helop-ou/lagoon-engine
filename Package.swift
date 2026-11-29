@@ -52,7 +52,7 @@ let package = Package(
                 .copy("Fixtures/OutOfSpecDolbyVision"),
                 .copy("Fixtures/PresentationOrder"),
                 .copy("Fixtures/SeekLanding"),
-                .copy("Fixtures/SurroundAAC"),
+                .copy("Fixtures/AAC"),
                 .copy("Fixtures/TextSubtitles"),
                 .copy("Fixtures/UnindexedSeek"),
                 .copy("Fixtures/UntaggedDolbyVision"),
