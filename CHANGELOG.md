@@ -8,6 +8,31 @@ or reach it from one it can.
 Write them for someone adopting or upgrading the package: one short bullet
 per change, grouped under Added, Changed, Removed and Fixed.
 
+## 2.1.1
+
+November 2026. Two audio fixes. No API change and no change to the libraries.
+Upgrading is a version bump.
+
+### Fixed
+
+- 5.1 AAC passed through now plays. CoreAudio was handed the bare
+  AudioSpecificConfig as the magic cookie, and the audio renderer took a
+  second and a half of 5.1 and then went quiet without an error: no sound,
+  and the picture stalled once the audio queue filled, 8 s after every start
+  on an Apple TV 4K. HE-AAC and HE-AAC v2 failed at the first packet instead,
+  with AVFoundation's `-11800` over `fmt?`. The cookie is now the ES
+  descriptor MP4 stores, which is what AVFoundation hands over itself. Stereo
+  AAC-LC played before and plays the same way.
+- E-AC-3 with Atmos now plays on a device that has no Atmos decoder. Every
+  device was given `'ec+3'` with 16 channels, and one without that decoder
+  failed at the first packet with `-11800` over `fmt?`. An Atmos track is now
+  `kAudioFormatEnhancedAC3` with its own channel count and the whole `dec3`
+  box as the cookie, as AVFoundation describes it. A device that decodes
+  Atmos still renders the objects, checked on an Apple TV 4K into an Atmos
+  soundbar. Any other plays the 5.1 underneath, checked in the simulators,
+  which have no such decoder. 7.1 with Atmos has not been checked on
+  hardware.
+
 ## 2.1.0
 
 November 2026. One addition and nothing for a host to edit. No change to the
