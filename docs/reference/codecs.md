@@ -706,6 +706,44 @@ play does, three runs each:
 The `LatePGS` fixture (first subtitle 11 s in) probed 42 KB before, 6 KB
 after, and its subtitles still decode to images.
 
+### PGS beside an HDR picture
+
+A UHD disc codes the subtitles of an HDR title like its picture: BT.2020
+colours through the PQ curve, with white well under the top of the range.
+libavcodec's PGS decoder knows none of that. It turns every palette entry
+into RGB with the BT.709 matrix, and the engine handed that to the host as an
+ordinary image, so white subtitles drew as grey.
+
+The brightest opaque entry in 40 s of English PGS, read from the stream on
+jaflix in November 2026 (white is 235):
+
+| Title | Picture | Brightest luma |
+| --- | --- | --- |
+| Coyote vs. Acme | HDR | 159 |
+| The Dark Knight Rises | HDR | 148 |
+| Primitive War | 4K SDR | 235 |
+
+`BitmapSubtitlePalette` now converts each entry of a PGS track whose picture
+is PQ (`color_trc` of the chosen video stream): back to Y'CbCr through the
+BT.709 matrix libavcodec applied, to R'G'B' through BT.2020's, through the PQ
+curve to light, against the 203 nits BT.2408 gives graphics white, to BT.709
+primaries, and out as sRGB. 203 nits is 143 on the disc, and the two titles
+above put white near 250 and 395 nits, so both come out white. A colour brighter than white is scaled as one, so it keeps
+its hue, and one outside BT.709 loses what BT.709 cannot show. HLG titles,
+SDR titles, DVD and DVB subtitles are drawn as before.
+
+203 nits is also where the Picture in Picture compositor puts sRGB white in
+a PQ frame, so a subtitle burned in there goes back to the light it was
+authored at, up to that white.
+
+`Fixtures/HDRSubtitles/pq-pgs.mkv` is the `LatePGS` subtitles with the luma
+of every palette entry rescaled so that white is 159, beside six seconds of
+`testsrc2` tagged BT.2020 and PQ.
+
+Not checked: how it looks on a television beside a text subtitle, and a disc
+whose subtitles were authored well under 203 nits, which would now draw as
+light grey.
+
 ### Picture in Picture
 
 Picture in Picture shows only the display layer, so a host's subtitle
