@@ -3,9 +3,9 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// An audio renderer can stop taking audio while its status stays
-/// `rendering`. The engine notices one by what it refuses, gives it a fresh
-/// renderer, and decodes the track itself if that one jams too.
+/// An audio renderer can fail outright, or stop taking audio while its
+/// status stays `rendering`. Either way the engine gives the track a fresh
+/// renderer, and decodes the track itself if that one goes the same way.
 @Suite("Audio renderer jam")
 struct AudioRendererJamTests {
     private typealias Observation = AudioRendererJamDetector.Observation
@@ -62,20 +62,20 @@ struct AudioRendererJamTests {
     // MARK: - Ending one
 
     @Test func theStepsAreAFreshRendererThenPCMThenTheHost() {
-        #expect(AudioRendererJamRecovery.step(jamsInARow: 0, passesThrough: true) == .replaceRenderer)
-        #expect(AudioRendererJamRecovery.step(jamsInARow: 1, passesThrough: true) == .decodeLocally)
-        #expect(AudioRendererJamRecovery.step(jamsInARow: 2, passesThrough: true) == .giveUp)
+        #expect(AudioRendererRecoveryStep.step(faultsInARow: 0, passesThrough: true) == .replaceRenderer)
+        #expect(AudioRendererRecoveryStep.step(faultsInARow: 1, passesThrough: true) == .decodeLocally)
+        #expect(AudioRendererRecoveryStep.step(faultsInARow: 2, passesThrough: true) == .giveUp)
         // Already PCM: there is nothing between a fresh renderer and the host.
-        #expect(AudioRendererJamRecovery.step(jamsInARow: 0, passesThrough: false) == .replaceRenderer)
-        #expect(AudioRendererJamRecovery.step(jamsInARow: 1, passesThrough: false) == .giveUp)
+        #expect(AudioRendererRecoveryStep.step(faultsInARow: 0, passesThrough: false) == .replaceRenderer)
+        #expect(AudioRendererRecoveryStep.step(faultsInARow: 1, passesThrough: false) == .giveUp)
         // What a report says of each.
-        #expect(AudioRendererJamRecovery.replaceRenderer.rawValue == "replaced")
-        #expect(AudioRendererJamRecovery.decodeLocally.rawValue == "decodedLocally")
-        #expect(AudioRendererJamRecovery.giveUp.rawValue == "exhausted")
+        #expect(AudioRendererRecoveryStep.replaceRenderer.rawValue == "replaced")
+        #expect(AudioRendererRecoveryStep.decodeLocally.rawValue == "decodedLocally")
+        #expect(AudioRendererRecoveryStep.giveUp.rawValue == "exhausted")
     }
 
     @Test func aJamThatComesBackSoonGetsTheNextStep() {
-        var streak = AudioRendererJamStreak()
+        var streak = AudioRendererFaultStreak()
         let steps = [
             streak.next(passesThrough: true, at: start),
             streak.next(passesThrough: true, at: start + .seconds(4)),
@@ -85,8 +85,8 @@ struct AudioRendererJamTests {
     }
 
     @Test func aJamLongAfterTheLastIsANewOne() {
-        var streak = AudioRendererJamStreak()
-        let later = start + AudioRendererJamRecovery.streakWindow + .seconds(1)
+        var streak = AudioRendererFaultStreak()
+        let later = start + AudioRendererRecoveryStep.streakWindow + .seconds(1)
         var steps = [
             streak.next(passesThrough: true, at: start),
             streak.next(passesThrough: true, at: later),
@@ -97,15 +97,50 @@ struct AudioRendererJamTests {
         #expect(steps == [.replaceRenderer, .replaceRenderer, .decodeLocally, .replaceRenderer])
     }
 
+    // MARK: - A renderer that really fails
+
+    /// Nothing injected into the renderer here. HE-AAC described by its bare
+    /// config, as it was before the ES descriptor, fails the simulator's own
+    /// renderer on the first packet (AVFoundation's -11800). A fresh
+    /// renderer fails the same way, so replacing was all the engine did:
+    /// four hundred renderers in eight seconds, and the clock still at zero.
+    @MainActor
+    @Test func aTrackTheRendererFailsOnTwiceIsDecodedHere() async throws {
+        let url = try #require(Bundle.module.url(forResource: "he-aac", withExtension: "mkv", subdirectory: "AAC"))
+        SampleBufferPlayerEngine.mutesAudioForTesting = true
+        let engine = SampleBufferPlayerEngine()
+        var failure: PlaybackEngineFailure?
+        engine.onError = { failure = $0 }
+        engine.simulateBareAACConfigForRegression()
+        engine.prepare(url: url, startSeconds: 0, initialAudioOrdinal: nil)
+        engine.attach(displayLayer: AVSampleBufferDisplayLayer())
+
+        try await waitUntil { failure != nil || engine.audioOutputPathDiagnostic == "LPCM" && !engine.isBuffering }
+        // Sound: the clock runs with PCM ahead of it.
+        let decodedAt = engine.timePosition
+        try await waitUntil {
+            failure != nil || engine.timePosition > decodedAt + 0.5 && engine.audioDeliveryLeadSeconds > 0.2
+        }
+        #expect(failure == nil)
+        #expect(engine.timePosition > decodedAt + 0.5)
+        #expect(engine.audioOutputPathDiagnostic == "LPCM")
+        // One fresh renderer for the track as it was, one for the PCM.
+        #expect(engine.audioRendererRecoveryCount == 2)
+        #expect(engine.audioRendererJamCount == 0)
+        await engine.shutdownAndRetire()
+    }
+
     // MARK: - Through the engine
 
-    /// `av.mp4`: ten seconds of testsrc2 with AAC, passed through. The jam is
-    /// injected: the renderer takes a second and a half after each flush and
-    /// then no more, as the real one did with 5.1 AAC described by a bare
-    /// config. The simulator's own renderer does not jam on anything known.
+    /// `minute.mp4`: a minute of a tone in AAC beside a grey picture, passed
+    /// through. Long, because each step takes seconds of it and a busy
+    /// runner takes more. The jam is injected: the renderer takes a second
+    /// and a half after each flush and then no more, as the real one did
+    /// with 5.1 AAC described by a bare config. The simulator's own renderer
+    /// does not jam on anything known.
     @MainActor
     private static func engine(jammed jam: PlaybackDiagnosticFaultGate.AudioRendererJam) throws -> SampleBufferPlayerEngine {
-        let url = try #require(Bundle.module.url(forResource: "SeekLanding/av.mp4", withExtension: nil))
+        let url = try #require(Bundle.module.url(forResource: "minute", withExtension: "mp4", subdirectory: "AAC"))
         SampleBufferPlayerEngine.mutesAudioForTesting = true
         let engine = SampleBufferPlayerEngine()
         engine.audioJamDetector.confirmation = .milliseconds(300)
