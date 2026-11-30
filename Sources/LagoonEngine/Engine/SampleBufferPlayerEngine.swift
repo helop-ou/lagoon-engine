@@ -141,8 +141,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// Watches for an audio renderer that refuses audio it has none of, and
     /// remembers each track's jams so one that comes back gets the next step.
     @ObservationIgnored var audioJamDetector = AudioRendererJamDetector()
-    @ObservationIgnored private var audioJamStreaks: [Int32: AudioRendererJamStreak] = [:]
-    @ObservationIgnored private var audioJamRecoveryExhausted = false
+    @ObservationIgnored private var audioFaultStreaks: [Int32: AudioRendererFaultStreak] = [:]
+    @ObservationIgnored private var audioRendererRecoveryExhausted = false
     /// Jams confirmed, whatever was done about each.
     private(set) var audioRendererJamCount = 0
     /// The audio depth the demux loop aims for.
@@ -1688,7 +1688,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         guard !shutdownRequested,
               renderer === audioRenderer,
               renderer.status == .failed else { return }
-        replaceAudioRenderer(renderer, for: .rendererFailed)
+        recoverAudioRenderer(renderer, after: .rendererFailed)
     }
 
     private func removeAudioRendererObservers() {
@@ -1840,7 +1840,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// seen: the renderer took a little, playback began, and it took no
     /// more. That is how both known ones went.
     private func watchForJammedAudioRenderer(at seconds: Double) {
-        guard !shutdownRequested, !isPaused, !audioJamRecoveryExhausted,
+        guard !shutdownRequested, !isPaused, !audioRendererRecoveryExhausted,
               audioRendererReplacementID == nil,
               let renderer = audioRenderer,
               shared.withLock({ $0.pendingSeekSeconds == nil }) else {
@@ -1853,14 +1853,23 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             deliveryLeadSeconds: shared.withLock { $0.lastEnqueuedAudioEndSeconds.map { $0 - seconds } }
         )
         guard audioJamDetector.observe(observation, at: .now) else { return }
-        recoverJammedAudioRenderer(renderer)
+        audioRendererJamCount += 1
+        recoverAudioRenderer(renderer, after: .rendererJammed)
     }
 
-    private func recoverJammedAudioRenderer(_ renderer: AVSampleBufferAudioRenderer) {
-        guard let selected = shared.withLock({ $0.selectedAudio }) else { return }
-        let step = audioJamStreaks[selected.streamIndex, default: AudioRendererJamStreak()]
+    /// The next step for a renderer that failed or jammed. Replaced every
+    /// time, a renderer that fails on a track's first packet failed again at
+    /// once: hundreds of renderers in a few seconds, and nothing played.
+    private func recoverAudioRenderer(_ renderer: AVSampleBufferAudioRenderer, after fault: AudioRendererReplacement) {
+        guard !shutdownRequested, !audioRendererRecoveryExhausted,
+              audioRendererReplacementID == nil,
+              renderer === audioRenderer else { return }
+        guard let selected = shared.withLock({ $0.selectedAudio }) else {
+            replaceAudioRenderer(renderer, for: fault)
+            return
+        }
+        let step = audioFaultStreaks[selected.streamIndex, default: AudioRendererFaultStreak()]
             .next(passesThrough: selected.passesThrough, at: .now)
-        audioRendererJamCount += 1
         let fields: [String: DiagnosticValue] = [
             "step": .string(step.rawValue),
             "audioCodec": .string(selected.codec),
@@ -1869,31 +1878,37 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         ]
         switch step {
         case .replaceRenderer:
-            replaceAudioRenderer(renderer, for: .rendererJammed, fields: fields)
+            replaceAudioRenderer(renderer, for: fault, fields: fields)
         case .decodeLocally:
             // The replacement ends in a seek, and the demux loop takes this
             // up there.
             shared.withLock { $0.locallyDecodedAudio.insert(selected.streamIndex) }
-            replaceAudioRenderer(renderer, for: .rendererJammed, fields: fields)
+            replaceAudioRenderer(renderer, for: fault, fields: fields)
         case .giveUp:
-            audioJamRecoveryExhausted = true
-            let detail = PlaybackFailureDetail(stage: .audioRenderer)
+            audioRendererRecoveryExhausted = true
+            let detail = PlaybackFailureDetail(stage: .audioRenderer, error: renderer.error)
             EngineDiagnostics.report(
                 .playbackRendererRecovery,
                 level: .error,
-                variant: [AudioRendererReplacement.rendererJammed.reason.description, step.rawValue],
+                variant: [fault.reason.description, step.rawValue] + detail.fingerprint.dropFirst(),
                 fields: detail.fields.merging(fields) { _, new in new }.merging([
-                    "recovery": .string(AudioRendererReplacement.rendererJammed.reason.description),
+                    "recovery": .string(fault.reason.description),
                     "outcome": .string("failed"),
                     "position": .double(timePosition.rounded(toPlaces: 1)),
                 ]) { _, new in new }
             )
             onError?(PlaybackEngineFailure(
                 cause: .delivery,
-                message: AudioRendererReplacement.rendererJammed.failureMessage(detail: nil),
+                message: fault.failureMessage(detail: renderer.error?.localizedDescription),
                 detail: detail
             ))
         }
+    }
+
+    nonisolated private static func isLinearPCM(_ buffer: CMSampleBuffer) -> Bool {
+        guard let description = CMSampleBufferGetFormatDescription(buffer),
+              let format = CMAudioFormatDescriptionGetStreamBasicDescription(description) else { return false }
+        return format.pointee.mFormatID == kAudioFormatLinearPCM
     }
 
     /// Whether the renderer is ready for more. The one question the pump
@@ -1969,6 +1984,14 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     public func simulateAudioRendererFailureForRegression() {
         guard let audioRenderer else { return }
         replaceAudioRenderer(audioRenderer, for: .rendererFailed)
+    }
+
+    /// Regression hook for a renderer that fails for real: AAC described by
+    /// its bare config, as it was before the ES descriptor. The simulator's
+    /// renderer fails on the first packet of an HE-AAC track described so.
+    /// Call before `prepare`.
+    func simulateBareAACConfigForRegression() {
+        demuxer.describesAACWithBareConfig = true
     }
 
     /// Regression hook for a renderer that stops taking audio while its
@@ -4412,6 +4435,11 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             return
         }
         #endif
+        // A track now decoded here still has compressed packets on their way
+        // from before the switch. The fresh renderer would fail or jam on
+        // them as the last one did, and that would be taken for the PCM
+        // failing too.
+        let decodedHere = shared.withLock { $0.locallyDecodedAudio.contains($0.selectedAudioStreamIndex) }
         while rendererTakesAudio(renderer) {
             guard let buffer = audioQueue.dequeue() else {
                 if fromRequest {
@@ -4423,6 +4451,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                 }
                 return
             }
+            if decodedHere, !Self.isLinearPCM(buffer) { continue }
             renderer.enqueue(buffer)
             if let end = Self.presentationEnd(of: buffer) {
                 shared.withLock { $0.lastEnqueuedAudioEndSeconds = end }

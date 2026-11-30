@@ -59,24 +59,26 @@ nonisolated struct AudioRendererJamDetector: Equatable {
     }
 }
 
-/// What ends a jam, by how many came one after another.
-nonisolated enum AudioRendererJamRecovery: String, Equatable {
-    /// A fresh renderer, as for one that failed outright.
+/// What is done about a renderer that failed or jammed, by how many times
+/// one did, one after another, on the same track.
+nonisolated enum AudioRendererRecoveryStep: String, Equatable {
+    /// A fresh renderer. A failed one cannot be cleared in place.
     case replaceRenderer = "replaced"
-    /// A fresh renderer fed PCM decoded here. Both jams known so far came
+    /// A fresh renderer fed PCM decoded here. Every case known so far came
     /// from how a compressed track was described to CoreAudio, which PCM
-    /// does not depend on.
+    /// does not depend on. Replaced alone, such a renderer fails again on
+    /// its first packet, without end.
     case decodeLocally = "decodedLocally"
     /// Nothing left to try. The host is told, and may ask for the media
     /// another way.
     case giveUp = "exhausted"
 
-    /// A jam this long after the last recovery is a new one, not the same
+    /// A fault this long after the last recovery is a new one, not the same
     /// one coming back.
     static let streakWindow: Duration = .seconds(30)
 
-    static func step(jamsInARow: Int, passesThrough: Bool) -> AudioRendererJamRecovery {
-        switch jamsInARow {
+    static func step(faultsInARow: Int, passesThrough: Bool) -> AudioRendererRecoveryStep {
+        switch faultsInARow {
         case 0: .replaceRenderer
         case 1: passesThrough ? .decodeLocally : .giveUp
         default: .giveUp
@@ -84,25 +86,25 @@ nonisolated enum AudioRendererJamRecovery: String, Equatable {
     }
 }
 
-/// The jams of one audio track, so the same one coming back is met with the
-/// next step and not the same one again.
-nonisolated struct AudioRendererJamStreak: Equatable {
-    private var jams = 0
+/// The failures and jams of one audio track, so the same one coming back is
+/// met with the next step and not the same one again.
+nonisolated struct AudioRendererFaultStreak: Equatable {
+    private var faults = 0
     private var lastRecovery: ContinuousClock.Instant?
 
-    /// The step for a jam confirmed now, counting it.
-    mutating func next(passesThrough: Bool, at now: ContinuousClock.Instant) -> AudioRendererJamRecovery {
-        if let lastRecovery, now - lastRecovery > AudioRendererJamRecovery.streakWindow {
-            jams = 0
+    /// The step for a fault seen now, counting it.
+    mutating func next(passesThrough: Bool, at now: ContinuousClock.Instant) -> AudioRendererRecoveryStep {
+        if let lastRecovery, now - lastRecovery > AudioRendererRecoveryStep.streakWindow {
+            faults = 0
         }
-        let step = AudioRendererJamRecovery.step(jamsInARow: jams, passesThrough: passesThrough)
-        jams += 1
+        let step = AudioRendererRecoveryStep.step(faultsInARow: faults, passesThrough: passesThrough)
+        faults += 1
         lastRecovery = now
         return step
     }
 
     /// Another track, or another title.
     mutating func reset() {
-        self = AudioRendererJamStreak()
+        self = AudioRendererFaultStreak()
     }
 }
