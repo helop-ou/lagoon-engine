@@ -46,6 +46,7 @@ let package = Package(
                 .copy("Fixtures/EAC3"),
                 .copy("Fixtures/ExtendedChroma"),
                 .copy("Fixtures/FilmGrain"),
+                .copy("Fixtures/HDRSubtitles"),
                 .copy("Fixtures/HLSResume"),
                 .copy("Fixtures/HLSVideoFirst"),
                 .copy("Fixtures/Interlaced"),
