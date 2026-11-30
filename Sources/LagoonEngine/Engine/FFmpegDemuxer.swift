@@ -189,6 +189,9 @@ nonisolated final class FFmpegDemuxer {
     /// Applied to every audio decoder; while active, passthrough streams
     /// decode too. Survives `close`, so a reopen keeps it.
     private(set) var audioShaping = AudioShaping.off
+    /// Streams decoded here because a renderer would not take them
+    /// compressed.
+    private(set) var locallyDecodedAudio: Set<Int32> = []
     // Removes Matroska's millisecond quantization from video PTS.
     private var videoTimeline: VideoFrameTimeline?
     // Rebuilds H.264 presentation order a container lost; see `H264PresentationOrder`.
@@ -1183,14 +1186,27 @@ nonisolated final class FFmpegDemuxer {
     func setAudioShaping(_ shaping: AudioShaping) {
         guard shaping != audioShaping else { return }
         audioShaping = shaping
+        rebuildAudioDecoders()
+    }
+
+    /// Decodes these streams to LPCM whatever shaping says, for a track an
+    /// audio renderer would not take compressed. Like shaping, it takes
+    /// effect from the next packet, so the engine seeks to apply it.
+    func setLocallyDecodedAudio(_ streams: Set<Int32>) {
+        guard streams != locallyDecodedAudio else { return }
+        locallyDecodedAudio = streams
+        rebuildAudioDecoders()
+    }
+
+    private func rebuildAudioDecoders() {
         guard let ctx = formatContext else { return }
         for audio in audioStreams {
             let index = audio.streamIndex
             guard let stream = ctx.pointee.streams[Int(index)], let par = stream.pointee.codecpar else { continue }
-            if passthroughFormats[index] != nil, !shaping.isActive {
+            if passthroughFormats[index] != nil, !audioShaping.isActive, !locallyDecodedAudio.contains(index) {
                 audioDecoders[index] = nil
                 passthroughTimelines[index]?.reset()
-            } else if let decoder = AudioDecoder(codecpar: par, timeBase: stream.pointee.time_base, shaping: shaping) {
+            } else if let decoder = AudioDecoder(codecpar: par, timeBase: stream.pointee.time_base, shaping: audioShaping) {
                 audioDecoders[index] = decoder
             }
         }
@@ -2154,6 +2170,7 @@ nonisolated final class FFmpegDemuxer {
         textSubtitleStreamIndices.removeAll(keepingCapacity: false)
         unreadSubtitleStreamIndices.removeAll(keepingCapacity: false)
         subtitleFonts.removeAll(keepingCapacity: false)
+        locallyDecodedAudio.removeAll(keepingCapacity: false)
         softwareVideoDecoder = nil
         audioStreams.removeAll(keepingCapacity: false)
         subtitleStreams.removeAll(keepingCapacity: false)
