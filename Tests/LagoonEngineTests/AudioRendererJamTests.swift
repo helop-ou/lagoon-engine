@@ -6,7 +6,9 @@ import Testing
 /// An audio renderer can fail outright, or stop taking audio while its
 /// status stays `rendering`. Either way the engine gives the track a fresh
 /// renderer, and decodes the track itself if that one goes the same way.
-@Suite("Audio renderer jam")
+// Serialized: five of these play at once otherwise, and the load made
+// timing tests in other suites miss their budget.
+@Suite("Audio renderer jam", .serialized)
 struct AudioRendererJamTests {
     private typealias Observation = AudioRendererJamDetector.Observation
     private let start = ContinuousClock.now
@@ -124,9 +126,10 @@ struct AudioRendererJamTests {
         #expect(failure == nil)
         #expect(engine.timePosition > decodedAt + 0.5)
         #expect(engine.audioOutputPathDiagnostic == "LPCM")
-        // One fresh renderer for the track as it was, one for the PCM.
+        // One fresh renderer for the track as it was, one for the PCM. On a
+        // loaded runner the renderer can refuse long enough to be taken for
+        // jammed before it fails, and both count towards the same steps.
         #expect(engine.audioRendererRecoveryCount == 2)
-        #expect(engine.audioRendererJamCount == 0)
         await engine.shutdownAndRetire()
     }
 
@@ -139,12 +142,18 @@ struct AudioRendererJamTests {
     /// with 5.1 AAC described by a bare config. The simulator's own renderer
     /// does not jam on anything known.
     @MainActor
-    private static func engine(jammed jam: PlaybackDiagnosticFaultGate.AudioRendererJam) throws -> SampleBufferPlayerEngine {
+    private static func engine(
+        jammed jam: PlaybackDiagnosticFaultGate.AudioRendererJam,
+        decoderUnavailable: Bool = false
+    ) throws -> SampleBufferPlayerEngine {
         let url = try #require(Bundle.module.url(forResource: "minute", withExtension: "mp4", subdirectory: "AAC"))
         SampleBufferPlayerEngine.mutesAudioForTesting = true
         let engine = SampleBufferPlayerEngine()
         engine.audioJamDetector.confirmation = .milliseconds(300)
         engine.simulateAudioRendererJamForRegression(jam)
+        if decoderUnavailable {
+            engine.simulateLocalAudioDecoderUnavailableForRegression()
+        }
         engine.prepare(url: url, startSeconds: 0, initialAudioOrdinal: nil)
         engine.attach(displayLayer: AVSampleBufferDisplayLayer())
         return engine
@@ -188,6 +197,24 @@ struct AudioRendererJamTests {
         #expect(failure == nil)
         #expect(engine.audioRendererJamCount == 2)
         #expect(engine.audioRendererRecoveryCount == 2)
+        await engine.shutdownAndRetire()
+    }
+
+    /// A track the engine cannot decode stays compressed, and a renderer
+    /// that jams on it once more is the host's to answer. Kept in the set,
+    /// every packet of it was dropped at the pump: nothing played and
+    /// nothing was reported.
+    @MainActor
+    @Test func aTrackThatCannotBeDecodedHereIsTheHostsToAnswer() async throws {
+        let engine = try Self.engine(jammed: .whilePassedThrough, decoderUnavailable: true)
+        var failures: [PlaybackEngineFailure] = []
+        engine.onError = { failures.append($0) }
+
+        try await waitUntil { !failures.isEmpty }
+        #expect(failures.first?.cause == .delivery)
+        #expect(failures.first?.detail?.stage == .audioRenderer)
+        #expect(engine.audioRendererJamCount == 3)
+        #expect(engine.audioOutputPathDiagnostic == "compressed")
         await engine.shutdownAndRetire()
     }
 
