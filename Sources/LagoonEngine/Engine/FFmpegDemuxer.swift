@@ -463,11 +463,9 @@ nonisolated final class FFmpegDemuxer {
               let bytes = par.pointee.extradata,
               par.pointee.extradata_size > 0 else { return nil }
         let name = metadata(stream, key: "filename") ?? "attachment"
-        let mime = metadata(stream, key: "mimetype")?.lowercased() ?? ""
         let isFont = par.pointee.codec_id == AV_CODEC_ID_TTF
             || par.pointee.codec_id == AV_CODEC_ID_OTF
-            || mime.contains("font") || mime.contains("opentype") || mime.contains("truetype")
-            || [".ttf", ".otf", ".ttc", ".otc"].contains { name.lowercased().hasSuffix($0) }
+            || fontCodec(name: name, mime: metadata(stream, key: "mimetype")) != nil
         guard isFont else { return nil }
         return SubtitleFontAttachment(
             name: name,
@@ -703,6 +701,8 @@ nonisolated final class FFmpegDemuxer {
         }
         onStartupStage?(.containerOpened)
         sizeBitmapSubtitlesFromVideo(ctx)
+        nameAttachmentCodecs(ctx)
+        sizeAttachedPictures(ctx)
         status = avformat_find_stream_info(ctx, nil)
         guard status >= 0 else {
             throw DemuxError.openFailed(Self.errorText(status), code: status)
@@ -726,6 +726,55 @@ nonisolated final class FFmpegDemuxer {
             subtitle.pointee.width = video.pointee.width
             subtitle.pointee.height = video.pointee.height
         }
+    }
+
+    /// The stream probe also waits on a stream with no codec, and an
+    /// attachment never gets one later: libavformat names it from its MIME
+    /// type while the header is read, or not at all. It knows three font
+    /// types, and MKVToolNix writes `font/ttf` and `font/otf`. Nothing here
+    /// decodes an attachment, so naming one costs nothing.
+    private func nameAttachmentCodecs(_ ctx: UnsafeMutablePointer<AVFormatContext>) {
+        for index in 0..<Int(ctx.pointee.nb_streams) {
+            guard let stream = ctx.pointee.streams[index], let par = stream.pointee.codecpar,
+                  par.pointee.codec_type == AVMEDIA_TYPE_ATTACHMENT,
+                  par.pointee.codec_id == AV_CODEC_ID_NONE else { continue }
+            par.pointee.codec_id = Self.fontCodec(
+                name: Self.metadata(stream, key: "filename"),
+                mime: Self.metadata(stream, key: "mimetype")
+            ) ?? AV_CODEC_ID_BIN_DATA
+        }
+    }
+
+    /// Cover art is a video stream of one picture, and the probe waits for
+    /// its size as for any video. It decodes the picture to learn it, so one
+    /// that does not decode holds every start to the limit. Nothing here
+    /// shows cover art, so any size will do.
+    private func sizeAttachedPictures(_ ctx: UnsafeMutablePointer<AVFormatContext>) {
+        for index in 0..<Int(ctx.pointee.nb_streams) {
+            guard let stream = ctx.pointee.streams[index], let par = stream.pointee.codecpar,
+                  stream.pointee.disposition & AV_DISPOSITION_ATTACHED_PIC != 0,
+                  par.pointee.codec_type == AVMEDIA_TYPE_VIDEO,
+                  par.pointee.width == 0 else { continue }
+            par.pointee.width = 1
+            par.pointee.height = 1
+            if par.pointee.format == AV_PIX_FMT_NONE.rawValue {
+                par.pointee.format = AV_PIX_FMT_YUVJ420P.rawValue
+            }
+        }
+    }
+
+    /// The codec of a font attachment libavformat left unnamed, or nil for
+    /// one that is not a font.
+    static func fontCodec(name: String?, mime: String?) -> AVCodecID? {
+        let name = name?.lowercased() ?? ""
+        let mime = mime?.lowercased() ?? ""
+        if mime.contains("otf") || mime.contains("opentype") || name.hasSuffix(".otf") || name.hasSuffix(".otc") {
+            return AV_CODEC_ID_OTF
+        }
+        if mime.contains("font") || mime.contains("truetype") || name.hasSuffix(".ttf") || name.hasSuffix(".ttc") {
+            return AV_CODEC_ID_TTF
+        }
+        return nil
     }
 
     private func recordStreamStartOffsets(_ ctx: UnsafeMutablePointer<AVFormatContext>) {
