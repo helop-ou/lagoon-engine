@@ -82,7 +82,7 @@ can balance it, or the lifecycle bench can no longer see a leak.
 - The KVO observation hops to the main actor rather than using
   `MainActor.assumeIsolated`, because KVO fires on whichever thread changed
   the property, and CoreMedia does not change it on the main thread.
-- Recovery means replacement. It shares one path with the media-services reset.
+- Recovery starts with replacement. It shares one path with the media-services reset.
   `AudioRendererReplacement` encodes the difference: after a reset playback
   stays paused (Apple requires a viewer action to resume); after a
   self-failure it resumes. Neither un-pauses a viewer who paused on purpose:
@@ -91,6 +91,12 @@ can balance it, or the lifecycle bench can no longer see a leak.
   hundred milliseconds of audio are lost.
 - If the swap itself fails, playback has no audio path and reports
   `.delivery` (see [Stream recovery](stream-recovery.md)).
+- Replacement alone is not enough for a track the renderer cannot take. A
+  fresh renderer fails on the same first packet, and the engine replaced it
+  again: HE-AAC described by its bare config went through 406 renderers in
+  eight seconds in the tvOS simulator, with the clock at zero and nothing
+  reported to the host. A second failure on the same track within 30 seconds
+  now takes the next step below, as a second jam does.
 - Testing this needs an injected failure; a renderer cannot be made to report
   `.failed` on demand. `audioRendererRecoveryCount` and
   `mediaServicesResetRecoveryCount` are counted separately, so a replacement
@@ -114,27 +120,40 @@ after every reprime.
   two seconds without a break. It is asked at the clock's tick, so only a jam
   that lets the clock run is seen. A renderer that never lets playback start
   is not.
-- **Ending one.** In steps (`AudioRendererJamRecovery`). First a fresh
-  renderer, by the path a failed one takes. If the same track jams again
-  within 30 seconds, the track is decoded to LPCM here and a fresh renderer
-  is fed that: a description CoreAudio chokes on does not reach it. That
-  loses Atmos for the rest of the title, as shaping does. If a renderer jams
-  on LPCM too, or a track already decoded here jams twice, playback reports
-  `.delivery` once and the host decides.
+- **Ending one.** In steps (`AudioRendererRecoveryStep`), which a renderer
+  that fails outright takes too. First a fresh renderer. If the same track
+  fails or jams again within 30 seconds, the track is decoded to LPCM here
+  and a fresh renderer is fed that: a description CoreAudio chokes on does
+  not reach it. That loses Atmos for the rest of the title, as shaping does.
+  If a renderer goes the same way on LPCM too, or a track already decoded
+  here does twice, playback reports `.delivery` once and the host decides.
+- **Packets from before the switch.** The demux loop takes up local decoding
+  at the seek the replacement ends in, and until then it still queues the
+  track compressed. The fresh renderer failed on those as the last one did,
+  which read as the LPCM failing too and ended in `.delivery`. The audio pump
+  now drops a compressed packet of a track that is decoded here. Seen only
+  under load: the full suite failed on it in two runs of two before, and in
+  none of four after.
 - **Reporting.** Each step is a `playbackRendererRecovery` with `recovery`
-  `rendererJammed`, the `step` (`replaced`, `decodedLocally` or `exhausted`),
+  `rendererJammed` or `rendererFailed`, the `step` (`replaced`, `decodedLocally` or `exhausted`),
   `audioCodec`, `audioChannels` and `audioPath`. The fields are a codec
   name, a count and one of two words.
 - **This is a net, not a cure.** A jam still means a track is described
   wrongly somewhere, and that stays a bug to find. The report is what makes
   the next one findable.
-- **Testing.** No simulator renderer jams on anything known, so the tests
-  inject one (`simulateAudioRendererJamForRegression`): the renderer takes a
-  second and a half after each flush and then no more. `AudioRendererJamTests`
-  plays through each of the three endings.
+- **Testing.** The simulators' renderer does fail for real on HE-AAC
+  described by its bare config, so one test puts that config back
+  (`simulateBareAACConfigForRegression`) and expects the track to play as
+  LPCM after two renderers. It does not jam on anything known: 5.1 AAC with
+  the bare config plays there. So the jam is injected
+  (`simulateAudioRendererJamForRegression`): the renderer takes a second and
+  a half after each flush and then no more. `AudioRendererJamTests` plays
+  through each of the three endings on `Fixtures/AAC/minute.mp4`, a minute of
+  a tone beside a grey picture. Each step takes seconds of the clip and a
+  busy runner takes more: a ten-second clip ended before the last step.
 
-Not checked: a real jam on hardware. The bare AAC config put back in a probe
-build is the way to make one.
+Not checked: a real jam, which only hardware shows. The bare AAC config with
+a 5.1 track on an Apple TV is the way to make one.
 
 ### Picture in Picture and AirPlay
 
