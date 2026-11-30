@@ -189,6 +189,9 @@ nonisolated final class FFmpegDemuxer {
     /// Applied to every audio decoder; while active, passthrough streams
     /// decode too. Survives `close`, so a reopen keeps it.
     private(set) var audioShaping = AudioShaping.off
+    /// Fault injection for the regression suite: see
+    /// `SampleBufferFactory.audioFormatDescription`.
+    var describesAACWithBareConfig = false
     /// Streams decoded here because a renderer would not take them
     /// compressed.
     private(set) var locallyDecodedAudio: Set<Int32> = []
@@ -1095,7 +1098,10 @@ nonisolated final class FFmpegDemuxer {
             hasCodecConfiguration: par.pointee.extradata != nil && par.pointee.extradata_size > 0
         )
         if !requiresLocalPCM,
-           let (passthrough, framesPerPacket) = SampleBufferFactory.audioFormatDescription(codecpar: par) {
+           let (passthrough, framesPerPacket) = SampleBufferFactory.audioFormatDescription(
+               codecpar: par,
+               bareAACConfig: describesAACWithBareConfig
+           ) {
             description = passthrough
             fallbackDuration = Double(framesPerPacket) / Double(max(par.pointee.sample_rate, 1))
             passthroughFormats[Int32(index)] = passthrough

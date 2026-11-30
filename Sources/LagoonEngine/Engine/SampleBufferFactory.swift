@@ -326,7 +326,10 @@ nonisolated enum SampleBufferFactory {
 
     /// The description plus frames per packet (for fallback durations). AAC
     /// needs its AudioSpecificConfig as the magic cookie, in an ES descriptor.
-    static func audioFormatDescription(codecpar: UnsafeMutablePointer<AVCodecParameters>) -> (CMFormatDescription, framesPerPacket: Int)? {
+    static func audioFormatDescription(
+        codecpar: UnsafeMutablePointer<AVCodecParameters>,
+        bareAACConfig: Bool = false
+    ) -> (CMFormatDescription, framesPerPacket: Int)? {
         var formatID: AudioFormatID
         var cookie: Data?
         var atoms: [String: Data]?
@@ -334,10 +337,10 @@ nonisolated enum SampleBufferFactory {
         case AV_CODEC_ID_AAC:
             formatID = kAudioFormatMPEG4AAC
             if let extradata = codecpar.pointee.extradata, codecpar.pointee.extradata_size > 0 {
-                cookie = aacMagicCookie(
-                    audioSpecificConfig: Data(bytes: extradata, count: Int(codecpar.pointee.extradata_size)),
-                    bitRate: codecpar.pointee.bit_rate
-                )
+                let config = Data(bytes: extradata, count: Int(codecpar.pointee.extradata_size))
+                // The bare config is a fault the regression suite injects:
+                // it is what makes a real renderer fail or jam.
+                cookie = bareAACConfig ? config : aacMagicCookie(audioSpecificConfig: config, bitRate: codecpar.pointee.bit_rate)
             }
         case AV_CODEC_ID_AC3:
             formatID = kAudioFormatAC3
