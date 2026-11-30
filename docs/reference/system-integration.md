@@ -131,7 +131,9 @@ after every reprime.
   at the seek the replacement ends in, and until then it still queues the
   track compressed. The fresh renderer failed on those as the last one did,
   which read as the LPCM failing too and ended in `.delivery`. The audio pump
-  now drops a compressed packet of a track that is decoded here. Seen only
+  now drops a compressed packet of a track that is decoded here. A track the
+  demuxer could not open a decoder for is taken out of that set at the same
+  seek, so it plays compressed and is not dropped into silence. Seen only
   under load: the full suite failed on it in two runs of two before, and in
   none of four after.
 - **Reporting.** Each step is a `playbackRendererRecovery` with `recovery`
