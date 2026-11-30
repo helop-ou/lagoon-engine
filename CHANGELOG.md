@@ -8,6 +8,52 @@ or reach it from one it can.
 Write them for someone adopting or upgrading the package: one short bullet
 per change, grouped under Added, Changed, Removed and Fixed.
 
+## 2.1.2
+
+November 2026. Five fixes. No API change and no change to the libraries.
+Upgrading is a version bump. A host that checks the values of diagnostic
+fields has new ones to learn, under the last fix.
+
+### Fixed
+
+- An HDR10 title whose mastering display and content light level are only in
+  its HEVC SEI now hands them to the display. Most disc remuxes declare
+  neither in the container, and VideoToolbox does not copy them from the
+  bitstream, so the frames went out without them. The engine now reads them
+  from the first key frame, with no seek and no extra request. Checked on an
+  Apple TV 4K into an HDR10 television, where the picture gained brightness
+  and colour. AV1 and software-decoded video still take only the container's
+  values.
+- AC-3 and E-AC-3 decoded here now play at the level of the same track passed
+  through. libavcodec applied the stream's compression words and Apple's
+  decoder ignores them, so a track decoded here, beside software-decoded
+  video or with audio shaping on, came out quieter and flatter: 2.9 LU on one
+  AC-3 film and 0.6 LU on one E-AC-3 film, measured on a Mac. Night mode is
+  now the one place that compresses.
+- A Matroska file with attachments no longer holds the stream probe. The
+  probe waited on any stream it could not describe: a font typed `font/ttf`
+  or `font/otf`, an attachment of any other unknown type, and cover art that
+  does not decode. One episode read 5.29 MB before it could play, and reads
+  2.46 MB now, which is its header and the attachments themselves.
+- PGS subtitles on an HDR title now draw white instead of grey. A UHD disc
+  codes them in BT.2020 through the PQ curve, and libavcodec turned them into
+  RGB as BT.709. A PGS track beside a PQ picture is now converted, with
+  graphics white at 203 nits. HLG and SDR titles, DVD and DVB subtitles draw
+  as before. Not yet looked at on a television.
+- An audio renderer that stops taking audio is now noticed and recovered. One
+  can go quiet with its status still `rendering`, and the picture stalls a few
+  seconds later. After two seconds of that, the engine replaces the renderer.
+  If the same track jams or fails again within 30 seconds, it is decoded to
+  LPCM here, which loses Atmos for the rest of the title. If that goes the
+  same way, playback reports `.delivery`. A renderer that fails outright takes
+  the same steps: HE-AAC described by its bare config used to go through 406
+  renderers in eight seconds in the simulator, with nothing reported. Each
+  step is a `playbackRendererRecovery` event with the new `recovery` value
+  `rendererJammed` and the new fields `step`, `audioCodec`, `audioChannels`
+  and `audioPath`. Both known causes of a jam were fixed in 2.1.1, so this is
+  a net for the next one. Checked in the simulators with an injected jam and
+  a real renderer failure. A real jam on hardware has not been tried.
+
 ## 2.1.1
 
 November 2026. Two audio fixes. No API change and no change to the libraries.
