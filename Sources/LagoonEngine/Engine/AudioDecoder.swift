@@ -54,7 +54,12 @@ nonisolated final class AudioDecoder {
             return nil
         }
         context.pointee.pkt_timebase = timeBase
-        guard avcodec_open2(context, codec, nil) >= 0, let frame = av_frame_alloc() else {
+        var options: OpaquePointer?
+        for (name, value) in Self.openOptions(for: codecpar.pointee.codec_id) {
+            av_dict_set(&options, name, value, 0)
+        }
+        defer { av_dict_free(&options) }
+        guard avcodec_open2(context, codec, &options) >= 0, let frame = av_frame_alloc() else {
             var ctx: UnsafeMutablePointer<AVCodecContext>? = context
             avcodec_free_context(&ctx)
             return nil
@@ -102,6 +107,18 @@ nonisolated final class AudioDecoder {
         pendingSamples = NSMutableData(
             capacity: 2048 * Int(channelCount) * MemoryLayout<Float32>.size
         ) ?? NSMutableData()
+    }
+
+    /// What the decoder is opened with. AC-3 and E-AC-3 carry gain words
+    /// that compress the programme, and libavcodec applies them unless told
+    /// not to. Apple's decoder, which plays the same track passed through,
+    /// ignores them, so decoding here must not make a track quieter and
+    /// flatter than it is there. Night mode is the one place that compresses.
+    static func openOptions(for codec: AVCodecID) -> [String: String] {
+        switch codec {
+        case AV_CODEC_ID_AC3, AV_CODEC_ID_EAC3: ["drc_scale": "0"]
+        default: [:]
+        }
     }
 
     deinit {
