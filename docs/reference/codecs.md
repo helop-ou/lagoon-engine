@@ -133,6 +133,35 @@ No stage reads ahead of the sample it is shaping, so shaping adds no latency
 and the clock needs no correction. `AudioShapingTests` pins each stage on
 generated signals.
 
+### Compression words in AC-3 and E-AC-3
+
+Both codecs carry gain words (`dynrng`) that compress the programme.
+libavcodec applies them by default (`drc_scale` 1), and Apple's decoder, which
+plays the same track when it passes through, ignores them. So a track decoded
+here, beside software-decoded video or while shaping is on, came out quieter
+and flatter than the same track passed through. `AudioDecoder` now opens
+`ac3` and `eac3` with `drc_scale` 0, and night mode is the one place that
+compresses.
+
+Four minutes of two films, measured on a Mac with FFmpeg's `ebur128` over
+stock FFmpeg and over `afconvert` for Apple's decoder:
+
+| Track | FFmpeg default | FFmpeg, `drc_scale` 0 | Apple's decoder |
+| --- | --- | --- | --- |
+| AC-3 5.1, 640 kbps | -25.8 LUFS, range 9.9 LU | -22.9 LUFS, 13.3 LU | -22.9 LUFS, 14.2 LU |
+| E-AC-3 5.1, 768 kbps | -25.0 LUFS, 11.6 LU | -24.4 LUFS, 12.7 LU | -24.5 LUFS, 12.7 LU |
+
+Not measured: the engine's own FFmpeg build against the decoder on an Apple
+TV, by ear or by meter.
+
+`Fixtures/AC3/compression-words.mkv` is a second of a tone at -12 dBFS from
+FFmpeg's `ac3` encoder at 192 kbps. That encoder writes no gain words, so
+every syncframe then had one put in by hand: `dynrnge` set in the first block
+and a `dynrng` of `0xC0`, a 12 dB cut. The eight added bits come out of the
+zero padding before the frame's last 18 bits, and both CRCs are recomputed. FFmpeg decodes it, CRC checked, 12 dB down by
+default and to the same PCM as before the change with `drc_scale` 0. Apple's
+decoder gives -12 dBFS for both files.
+
 ### Atmos from E-AC3 JOC
 
 When FFmpeg reports `AV_PROFILE_EAC3_DDP_ATMOS`, the track is described the
