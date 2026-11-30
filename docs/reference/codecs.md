@@ -472,6 +472,12 @@ still caught. Anything unknown counts as 8-bit and stays on hardware.
   access unit are kept and handed to the demux loop in order, so the look
   costs no seek back and no extra request. A seek drops them. AV1 and
   software-decoded frames still take only the container's values.
+  Checked on an Apple TV 4K (3rd generation): the frames of a 4K HDR10
+  remux came out of VideoToolbox with neither attachment before, and with
+  both after, byte for byte what ffprobe reads from the file's first frame.
+  That film declares a content light level of 97 nits, and on an HDR10
+  television the picture gained brightness and colour once the display was
+  told so.
 
 ### A stream that changes size
 
