@@ -54,6 +54,7 @@ let package = Package(
                 .copy("Fixtures/PresentationOrder"),
                 .copy("Fixtures/SeekLanding"),
                 .copy("Fixtures/AAC"),
+                .copy("Fixtures/AC3"),
                 .copy("Fixtures/StaticHDRMetadata"),
                 .copy("Fixtures/TextSubtitles"),
                 .copy("Fixtures/UnindexedSeek"),
