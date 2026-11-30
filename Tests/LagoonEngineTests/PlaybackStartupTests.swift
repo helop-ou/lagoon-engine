@@ -2,6 +2,7 @@ import AVFoundation
 import CoreVideo
 import Darwin
 import Foundation
+import Libavcodec
 import Testing
 @testable import LagoonEngine
 
@@ -127,6 +128,41 @@ struct PlaybackStartupTests {
             }
         }
         #expect(cues == 2)
+    }
+
+    /// The probe waits on any stream it cannot finish describing, to its
+    /// limit: 5 s of this file, and 5 MB of a real one, in front of every
+    /// start. This file has three: a font typed `font/ttf`, which MKVToolNix
+    /// writes and libavformat does not name, an attachment of no known type,
+    /// and cover art that does not decode.
+    @Test func attachmentsTheProbeCannotDescribeDoNotHoldItToItsLimit() throws {
+        let url = try #require(Bundle.module.url(forResource: "probe-holders", withExtension: "mkv", subdirectory: "Attachments"))
+        let demuxer = FFmpegDemuxer()
+        defer { demuxer.close() }
+
+        try demuxer.open(url: url.path(percentEncoded: false), recommendedPixelBufferAttributes: CVPixelBufferAttributes())
+        #expect(demuxer.probedBytes > 0)
+        // 34 KB when any one of the three holds it.
+        #expect(demuxer.probedBytes < 12_000, "probed \(demuxer.probedBytes) bytes")
+
+        // The font is still found, and what is not a font is still left out.
+        #expect(demuxer.subtitleFonts.map(\.name) == ["placeholder.ttf"])
+        #expect(demuxer.subtitleFonts.first?.data.count == 2_048)
+        // The cover art is not taken for the picture.
+        #expect(demuxer.videoStream?.streamIndex == 0)
+    }
+
+    @Test func anUnnamedAttachmentIsAFontByItsTypeOrItsName() {
+        #expect(FFmpegDemuxer.fontCodec(name: "a.bin", mime: "font/ttf") == AV_CODEC_ID_TTF)
+        #expect(FFmpegDemuxer.fontCodec(name: "a.bin", mime: "font/otf") == AV_CODEC_ID_OTF)
+        #expect(FFmpegDemuxer.fontCodec(name: "a.bin", mime: "font/sfnt") == AV_CODEC_ID_TTF)
+        #expect(FFmpegDemuxer.fontCodec(name: "a.bin", mime: "Application/X-Font-OpenType") == AV_CODEC_ID_OTF)
+        #expect(FFmpegDemuxer.fontCodec(name: "Title.TTF", mime: nil) == AV_CODEC_ID_TTF)
+        #expect(FFmpegDemuxer.fontCodec(name: "family.ttc", mime: "application/octet-stream") == AV_CODEC_ID_TTF)
+        #expect(FFmpegDemuxer.fontCodec(name: "Title.otf", mime: "application/octet-stream") == AV_CODEC_ID_OTF)
+        #expect(FFmpegDemuxer.fontCodec(name: "credits.txt", mime: "text/plain") == nil)
+        #expect(FFmpegDemuxer.fontCodec(name: "cover.jpg", mime: "image/jpeg") == nil)
+        #expect(FFmpegDemuxer.fontCodec(name: nil, mime: nil) == nil)
     }
 
     // MARK: - The engine

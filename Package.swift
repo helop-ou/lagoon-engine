@@ -42,6 +42,7 @@ let package = Package(
             dependencies: ["LagoonEngine"],
             path: "Tests/LagoonEngineTests",
             resources: [
+                .copy("Fixtures/Attachments"),
                 .copy("Fixtures/ClosedCaptions"),
                 .copy("Fixtures/EAC3"),
                 .copy("Fixtures/ExtendedChroma"),
