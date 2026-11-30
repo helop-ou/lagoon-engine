@@ -98,8 +98,9 @@ clock ran on.
   (`Fixtures/AAC`: `sine` beside `testsrc2`, panned to 5.1 in one file and
   encoded as HE-AAC in the other).
 
-A renderer that stops like this reports nothing, and the engine does not yet
-notice one: audio starvation is counted, not acted on.
+A renderer that stops like this reports nothing itself. The engine now
+notices one and recovers in steps: see [An audio renderer that stops taking
+audio](system-integration.md#an-audio-renderer-that-stops-taking-audio).
 
 `AudioDecoderResampleTests` feeds synthetic frames that change shape; its
 opt-in test reads `LAGOON_LAYOUT_CHANGE_TS_FIXTURE_URL`. The fixture is three

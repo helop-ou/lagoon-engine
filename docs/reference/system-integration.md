@@ -96,6 +96,46 @@ can balance it, or the lifecycle bench can no longer see a leak.
   `mediaServicesResetRecoveryCount` are counted separately, so a replacement
   leaves a trace in a host's diagnostics.
 
+### An audio renderer that stops taking audio
+
+A renderer can stop taking audio while its `status` stays `rendering`. No
+notification comes and nothing fails, so none of the above sees it. Both
+known cases were a compressed track described to CoreAudio in a way it took
+and then choked on (see [the AAC magic
+cookie](codecs.md#the-aac-magic-cookie)). The renderer took a second and a
+half and went quiet, the engine's audio queue filled behind it, the demuxer
+parked on the queue, and the picture stalled a few seconds later, again
+after every reprime.
+
+- **Noticing one.** A renderer that is not ready for more is normally full:
+  it holds audio ahead of the clock. `AudioRendererJamDetector` calls it
+  jammed when it refuses more, audio is waiting in the engine's queue, and
+  the clock is more than a quarter of a second past everything it took, for
+  two seconds without a break. It is asked at the clock's tick, so only a jam
+  that lets the clock run is seen. A renderer that never lets playback start
+  is not.
+- **Ending one.** In steps (`AudioRendererJamRecovery`). First a fresh
+  renderer, by the path a failed one takes. If the same track jams again
+  within 30 seconds, the track is decoded to LPCM here and a fresh renderer
+  is fed that: a description CoreAudio chokes on does not reach it. That
+  loses Atmos for the rest of the title, as shaping does. If a renderer jams
+  on LPCM too, or a track already decoded here jams twice, playback reports
+  `.delivery` once and the host decides.
+- **Reporting.** Each step is a `playbackRendererRecovery` with `recovery`
+  `rendererJammed`, the `step` (`replaced`, `decodedLocally` or `exhausted`),
+  `audioCodec`, `audioChannels` and `audioPath`. The fields are a codec
+  name, a count and one of two words.
+- **This is a net, not a cure.** A jam still means a track is described
+  wrongly somewhere, and that stays a bug to find. The report is what makes
+  the next one findable.
+- **Testing.** No simulator renderer jams on anything known, so the tests
+  inject one (`simulateAudioRendererJamForRegression`): the renderer takes a
+  second and a half after each flush and then no more. `AudioRendererJamTests`
+  plays through each of the three endings.
+
+Not checked: a real jam on hardware. The bare AAC config put back in a probe
+build is the way to make one.
+
 ### Picture in Picture and AirPlay
 
 PiP uses `AVPictureInPictureController.ContentSource` over the existing
