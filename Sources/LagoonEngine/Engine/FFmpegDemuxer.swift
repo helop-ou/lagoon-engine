@@ -192,6 +192,9 @@ nonisolated final class FFmpegDemuxer {
     /// Fault injection for the regression suite: see
     /// `SampleBufferFactory.audioFormatDescription`.
     var describesAACWithBareConfig = false
+    /// Fault injection for the regression suite: a track asked to decode
+    /// here gets no decoder and stays compressed.
+    var refusesLocalAudioDecodingForTesting = false
     /// Streams decoded here because a renderer would not take them
     /// compressed.
     private(set) var locallyDecodedAudio: Set<Int32> = []
@@ -1195,7 +1198,8 @@ nonisolated final class FFmpegDemuxer {
         for audio in audioStreams {
             let index = audio.streamIndex
             guard let stream = ctx.pointee.streams[Int(index)], let par = stream.pointee.codecpar else { continue }
-            if passthroughFormats[index] != nil, !audioShaping.isActive, !locallyDecodedAudio.contains(index) {
+            let refused = refusesLocalAudioDecodingForTesting && !audioShaping.isActive
+            if passthroughFormats[index] != nil, !audioShaping.isActive, !locallyDecodedAudio.contains(index) || refused {
                 audioDecoders[index] = nil
                 passthroughTimelines[index]?.reset()
             } else if let decoder = AudioDecoder(codecpar: par, timeBase: stream.pointee.time_base, shaping: audioShaping) {

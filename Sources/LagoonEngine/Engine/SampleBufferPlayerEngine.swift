@@ -1843,6 +1843,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         guard !shutdownRequested, !isPaused, !audioRendererRecoveryExhausted,
               audioRendererReplacementID == nil,
               let renderer = audioRenderer,
+              // A failed one is the status observation's, which may still be
+              // on its way to the main actor.
+              renderer.status != .failed,
               shared.withLock({ $0.pendingSeekSeconds == nil }) else {
             audioJamDetector.reset()
             return
@@ -1992,6 +1995,13 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// Call before `prepare`.
     func simulateBareAACConfigForRegression() {
         demuxer.describesAACWithBareConfig = true
+    }
+
+    /// Regression hook for a track the engine cannot decode after all.
+    /// Every codec that passes through has a decoder in this build, so it
+    /// cannot be made to happen otherwise. Call before `prepare`.
+    func simulateLocalAudioDecoderUnavailableForRegression() {
+        demuxer.refusesLocalAudioDecodingForTesting = true
     }
 
     /// Regression hook for a renderer that stops taking audio while its
@@ -2983,7 +2993,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
         // A change made while the title was opening.
         demuxer.setAudioShaping(shared.withLock { $0.audioShaping })
-        demuxer.setLocallyDecodedAudio(shared.withLock { $0.locallyDecodedAudio })
+        takeUpLocallyDecodedAudio()
         applyAudioSelection(ordinal: initialOrdinal)
 
         let tracks = audioTracks(selectedOrdinal: initialOrdinal)
@@ -3276,7 +3286,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         // flush is pre-seek (see the helper).
         pumpQueue.sync { self.flushRenderersAndQueues() }
         demuxer.setAudioShaping(shared.withLock { $0.audioShaping })
-        demuxer.setLocallyDecodedAudio(shared.withLock { $0.locallyDecodedAudio })
+        takeUpLocallyDecodedAudio()
         applyAudioSelection(ordinal: shared.withLock { $0.selectedAudioOrdinal })
         progress.hasPrimedPlayback = true
         primeAndStart(at: target)
@@ -4090,6 +4100,20 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                 }
                 self?.beginPlayback(at: target, firstVideoPTS: firstVideoPTS)
             }
+        }
+    }
+
+    /// Hands the demuxer the tracks to decode here, and keeps only those it
+    /// could open a decoder for. The pump drops compressed packets of a track
+    /// in the set, so one left there undecoded would play nothing at all and
+    /// report nothing. Left compressed, a renderer that faults on it again is
+    /// the host's to answer.
+    nonisolated private func takeUpLocallyDecodedAudio() {
+        let wanted = shared.withLock { $0.locallyDecodedAudio }
+        demuxer.setLocallyDecodedAudio(wanted)
+        let decoded = wanted.filter { demuxer.outputsDecodedAudio(streamIndex: $0) }
+        if decoded != wanted {
+            shared.withLock { $0.locallyDecodedAudio = decoded }
         }
     }
 
