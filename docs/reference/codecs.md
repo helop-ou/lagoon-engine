@@ -699,7 +699,7 @@ is PQ (`color_trc` of the chosen video stream): back to Y'CbCr through the
 BT.709 matrix libavcodec applied, to R'G'B' through BT.2020's, through the PQ
 curve to light, against the 203 nits BT.2408 gives graphics white, to BT.709
 primaries, and out as sRGB. 203 nits is 143 on the disc, and the two titles
-above put white near 250 and 395 nits, so both come out white. A colour brighter than white is scaled as one, so it keeps
+above put white near 250 and 400 nits, so both come out white. A colour brighter than white is scaled as one, so it keeps
 its hue, and one outside BT.709 loses what BT.709 cannot show. HLG titles,
 SDR titles, DVD and DVB subtitles are drawn as before.
 
