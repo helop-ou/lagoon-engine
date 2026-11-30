@@ -1045,6 +1045,9 @@ nonisolated final class FFmpegDemuxer {
         programStreams: Set<Int32>,
         isHLS: Bool
     ) {
+        let pictureTransfer = bestVideo >= 0
+            ? ctx.pointee.streams[Int(bestVideo)]?.pointee.codecpar?.pointee.color_trc
+            : nil
         for index in 0..<Int(ctx.pointee.nb_streams) {
             guard let stream = ctx.pointee.streams[index], let par = stream.pointee.codecpar else { continue }
             if !programStreams.isEmpty, !programStreams.contains(Int32(index)) {
@@ -1055,7 +1058,13 @@ nonisolated final class FFmpegDemuxer {
             case AVMEDIA_TYPE_AUDIO:
                 configureAudioStream(stream, par: par, index: index)
             case AVMEDIA_TYPE_SUBTITLE:
-                configureSubtitleStream(stream, par: par, index: index, isHLS: isHLS)
+                configureSubtitleStream(
+                    stream,
+                    par: par,
+                    index: index,
+                    isHLS: isHLS,
+                    pictureTransfer: pictureTransfer
+                )
             case AVMEDIA_TYPE_VIDEO:
                 if Int32(index) != bestVideo {
                     stream.pointee.discard = AVDISCARD_ALL
@@ -1131,7 +1140,8 @@ nonisolated final class FFmpegDemuxer {
         _ stream: UnsafeMutablePointer<AVStream>,
         par: UnsafeMutablePointer<AVCodecParameters>,
         index: Int,
-        isHLS: Bool
+        isHLS: Bool,
+        pictureTransfer: AVColorTransferCharacteristic?
     ) {
         // List every subtitle stream, decodable or not, so per-type
         // ordinals match the host's stream list. Every decodable one is read,
@@ -1140,7 +1150,11 @@ nonisolated final class FFmpegDemuxer {
         // In an HLS input a WebVTT stream is a rendition with its own playlist.
         if isHLS, par.pointee.codec_id == AV_CODEC_ID_WEBVTT {
             unreadSubtitleStreamIndices.insert(Int32(index))
-        } else if let decoder = SubtitleDecoder(codecpar: par, timeBase: stream.pointee.time_base) {
+        } else if let decoder = SubtitleDecoder(
+            codecpar: par,
+            timeBase: stream.pointee.time_base,
+            palette: BitmapSubtitlePalette.of(codec: par.pointee.codec_id, pictureTransfer: pictureTransfer)
+        ) {
             subtitleDecoders[Int32(index)] = decoder
             stream.pointee.discard = AVDISCARD_DEFAULT
             if Self.isTextSubtitle(par.pointee.codec_id) {

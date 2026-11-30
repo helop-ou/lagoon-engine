@@ -10,8 +10,13 @@ nonisolated final class SubtitleDecoder {
     private let codecContext: UnsafeMutablePointer<AVCodecContext>
     private let timeBase: AVRational
     private let playResolution: ASSPlayResolution
+    private let palette: BitmapSubtitlePalette
 
-    init?(codecpar: UnsafeMutablePointer<AVCodecParameters>, timeBase: AVRational) {
+    init?(
+        codecpar: UnsafeMutablePointer<AVCodecParameters>,
+        timeBase: AVRational,
+        palette: BitmapSubtitlePalette = .display
+    ) {
         guard let codec = avcodec_find_decoder(codecpar.pointee.codec_id),
               let context = avcodec_alloc_context3(codec) else {
             return nil
@@ -25,6 +30,7 @@ nonisolated final class SubtitleDecoder {
         context.pointee.pkt_timebase = timeBase
         codecContext = context
         self.timeBase = timeBase
+        self.palette = palette
         playResolution = ASSSubtitleTextParser.playResolution(
             from: Self.subtitleHeader(from: context)
         )
@@ -139,14 +145,16 @@ nonisolated final class SubtitleDecoder {
               let paletteData = rect.pointee.data.1 else { return nil }
         let lineSize = Int(rect.pointee.linesize.0)
         let colorCount = min(Int(rect.pointee.nb_colors), 256)
-        let palette = UnsafeRawPointer(paletteData).assumingMemoryBound(to: UInt32.self)
+        let entries = UnsafeRawPointer(paletteData).assumingMemoryBound(to: UInt32.self)
+        // Once per entry, not per pixel.
+        let colors = (0..<colorCount).map { palette.displayColor(entries[$0]) }
 
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         for row in 0..<height {
             for column in 0..<width {
                 let paletteIndex = Int(indices[row * lineSize + column])
                 guard paletteIndex < colorCount else { continue }
-                let color = palette[paletteIndex] // packed ARGB
+                let color = colors[paletteIndex] // packed ARGB
                 let alpha = UInt16((color >> 24) & 0xFF)
                 let offset = (row * width + column) * 4
                 pixels[offset] = UInt8(UInt16((color >> 16) & 0xFF) * alpha / 255)
