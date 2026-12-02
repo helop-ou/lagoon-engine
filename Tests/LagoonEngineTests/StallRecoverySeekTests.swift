@@ -5,9 +5,8 @@ import Testing
 
 @Suite("Stall recovery and seeks", .serialized)
 struct StallRecoverySeekTests {
-    /// The stall's poll outlived a seek. It read the seek's own queues:
-    /// with a few frames in, it ended buffering and started the clock while
-    /// the seek was still priming, or it seeked again and reported a
+    /// A stall's poll that outlives a seek reads the seek's own queues. It
+    /// could end buffering while the seek is still priming, or report a
     /// reprime that never happened.
     @MainActor
     @Test func aSeekEndsTheStallItInterrupts() async throws {
@@ -36,7 +35,6 @@ struct StallRecoverySeekTests {
         await engine.shutdownAndRetire()
     }
 
-    /// Left alone, the recovery still ends by itself.
     @MainActor
     @Test func aStallWithFramesQueuedRecoversOnItsOwn() async throws {
         let url = try #require(Bundle.module.url(forResource: "av", withExtension: "mp4", subdirectory: "SeekLanding"))

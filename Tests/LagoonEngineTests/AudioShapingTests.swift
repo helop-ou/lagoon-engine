@@ -6,7 +6,6 @@ import Libavutil
 import Testing
 @testable import LagoonEngine
 
-/// Night mode, dialogue boost and the channel limit, on generated signals.
 @Suite("Audio shaping")
 struct AudioShapingTests {
     // MARK: - Remix
@@ -156,8 +155,7 @@ struct AudioShapingTests {
 
     // MARK: - Passthrough
 
-    /// A stream that can pass through decodes while shaping is on, and goes
-    /// back to passthrough when it is turned off, without a reopen.
+    /// Both ways take effect at a seek, without a reopen.
     @Test func shapingMovesAPassthroughStreamToDecodingAndBack() throws {
         let url = try #require(Bundle.module.url(forResource: "two-subrip", withExtension: "mkv", subdirectory: "TextSubtitles"))
         let demuxer = FFmpegDemuxer()

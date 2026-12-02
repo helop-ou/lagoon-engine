@@ -102,10 +102,8 @@ struct AudioRendererJamTests {
     // MARK: - A renderer that really fails
 
     /// Nothing injected into the renderer here. HE-AAC described by its bare
-    /// config, as it was before the ES descriptor, fails the simulator's own
-    /// renderer on the first packet (AVFoundation's -11800). A fresh
-    /// renderer fails the same way, so replacing was all the engine did:
-    /// four hundred renderers in eight seconds, and the clock still at zero.
+    /// config fails the simulator's own renderer on the first packet
+    /// (AVFoundation's -11800), and a fresh renderer fails the same way.
     @MainActor
     @Test func aTrackTheRendererFailsOnTwiceIsDecodedHere() async throws {
         let url = try #require(Bundle.module.url(forResource: "he-aac", withExtension: "mkv", subdirectory: "AAC"))
@@ -159,8 +157,8 @@ struct AudioRendererJamTests {
         return engine
     }
 
-    /// Without the watch this is what a viewer got: no sound, the engine's
-    /// queue full behind the renderer, and nothing done about it.
+    /// Unwatched, a jam leaves the viewer with no sound and the engine's queue
+    /// full behind the renderer.
     @MainActor
     @Test func aFreshRendererEndsAJamOfTheOneItReplaces() async throws {
         let engine = try Self.engine(jammed: .thisRenderer)
@@ -200,10 +198,8 @@ struct AudioRendererJamTests {
         await engine.shutdownAndRetire()
     }
 
-    /// A track the engine cannot decode stays compressed, and a renderer
-    /// that jams on it once more is the host's to answer. Kept in the set,
-    /// every packet of it was dropped at the pump: nothing played and
-    /// nothing was reported.
+    /// A track the engine cannot decode stays compressed. Kept in the set
+    /// after another jam, every packet of it drops at the pump unreported.
     @MainActor
     @Test func aTrackThatCannotBeDecodedHereIsTheHostsToAnswer() async throws {
         let engine = try Self.engine(jammed: .whilePassedThrough, decoderUnavailable: true)

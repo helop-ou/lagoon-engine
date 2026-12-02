@@ -57,7 +57,7 @@ struct UnindexedSeekTests {
     }
 
     /// A cluster's Timestamp is whatever bytes the file holds. One of eight
-    /// bytes made the step back larger than an Int64 and the seek trapped.
+    /// bytes can make the step back larger than an Int64, which traps.
     @Test func aClusterTimestampFromACorruptFileStepsBackNoFurtherThanTheFile() {
         let length: Int64 = 50_000_000_000
         func step(_ ticks: Int64) -> Int64 {
@@ -73,7 +73,7 @@ struct UnindexedSeekTests {
     }
 
     /// Clusters can be five times the window. Four windows could all fall
-    /// inside one, and the seek failed with a cluster a little further back.
+    /// inside one, and the seek would fail with a cluster a little further back.
     @Test func aClusterFiveWindowsBackIsStillFound() {
         let file = Self.file(length: 12_000, clusters: [(0, 0), (6_000, 6_000)])
         let found = MatroskaClusterLocator.lastCluster(

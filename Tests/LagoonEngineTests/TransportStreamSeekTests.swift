@@ -10,7 +10,7 @@ import Testing
 /// that lands mid-GOP fails with `kVTVideoDecoderBadDataErr` (-8969) and drops
 /// a playable file to a server transcode.
 ///
-/// Set `LAGOON_TS_SEEK_FIXTURE_URL`; `xcodebuild` passes
+/// Set `LAGOON_TS_SEEK_FIXTURE_URL`. `xcodebuild` passes
 /// `TEST_RUNNER_LAGOON_TS_SEEK_FIXTURE_URL` with the prefix stripped, so both
 /// are read.
 @Suite("Transport-stream seek landing", .serialized)

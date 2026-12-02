@@ -42,7 +42,7 @@ struct DolbyVisionRPURepeaterTests {
     @Test func onlyProfilesFiveAndEightRepeat() {
         #expect(DolbyVisionRPURepeater.applies(toProfile: 5))
         #expect(DolbyVisionRPURepeater.applies(toProfile: 8))
-        // 7 has the converter; 10 is AV1, whose metadata is not a NAL unit.
+        // 7 has the converter. 10 is AV1, whose metadata is not a NAL unit.
         for profile: UInt8 in [4, 7, 9, 10] {
             #expect(!DolbyVisionRPURepeater.applies(toProfile: profile))
         }

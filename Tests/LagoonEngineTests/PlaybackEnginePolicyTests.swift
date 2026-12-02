@@ -4,11 +4,9 @@ import Libavcodec
 import Testing
 @testable import LagoonEngine
 
-/// Verdicts the engine reaches alone: whether a decode failure is about the
-/// stream or only the restart point, and what a lost VideoToolbox session
-/// means. A restart point gets one recovery per playback generation and a
-/// session one per fault burst, so a truly undecodable stream still descends
-/// the host's ladder, one seek later.
+/// A restart point gets one recovery per playback generation and a decode
+/// session one per fault burst, so an undecodable stream still descends the
+/// host's ladder, one seek later.
 @Suite("Playback engine policies")
 struct PlaybackEnginePolicyTests {
     @Test func aDecodeFailureRightAfterAFlushEarnsOneRetryBeforeTheLadder() {
@@ -27,8 +25,6 @@ struct PlaybackEnginePolicyTests {
     }
 
     @Test func aFailureInSteadyPlaybackIsAVerdictOnTheStream() {
-        // Minutes into a film nothing is known about the restart point; this is
-        // the ladder's case.
         #expect(
             !PlaybackRestartPointPolicy.shouldRetryInPlace(
                 videoSamplesSinceFlush: PlaybackRestartPointPolicy.samplesAfterFlush + 1,
@@ -84,9 +80,8 @@ struct PlaybackEnginePolicyTests {
         #expect(session(generation: 8, rebuiltGeneration: 7) == .rebuild)
     }
 
-    /// HEL-261: an iPhone in picture in picture lost its session twice, five
-    /// minutes apart with no seek between, and the second fault fell back to
-    /// a transcode. A rebuild is spent per burst, not per generation.
+    /// Picture in picture can lose the session twice, minutes apart with no
+    /// seek between. A rebuild is spent per burst, not per generation.
     @Test func aFaultLongAfterARebuildEarnsAnotherRebuild() {
         let proven = PlaybackDecodeSessionPolicy.provenFrames
         #expect(session(rebuiltGeneration: 7, framesSinceRebuild: proven) == .rebuild)
@@ -112,8 +107,8 @@ struct PlaybackEnginePolicyTests {
         #expect(session(suspended: true, background: true, rebuiltGeneration: 7) == .ignore)
     }
 
-    /// Locking an iPhone took the session and then suspended video, and the
-    /// rebuild claimed in between seeked anyway: a second of silence.
+    /// Locking an iPhone takes the session and then suspends video. A rebuild
+    /// claimed in between must not seek, or audio drops for a second.
     @Test func aRebuildClaimedBeforeVideoWasSuspendedIsDropped() {
         #expect(PlaybackDecodeSessionPolicy.resolveClaimedRebuild(cancelled: false, videoOutputSuspended: true) == .ignore)
         #expect(PlaybackDecodeSessionPolicy.resolveClaimedRebuild(cancelled: false, videoOutputSuspended: false) == .rebuild)
@@ -121,8 +116,8 @@ struct PlaybackEnginePolicyTests {
     }
 
     @Test func everySampleInADeadDecoderIsTheSameOneFault() {
-        // Each buffer in the decoder reports the lost session on its way out;
-        // without this each would queue a rebuild seek.
+        // Each buffer in the decoder reports the lost session on its way out,
+        // and each would otherwise queue a rebuild seek.
         #expect(session(recovering: true) == .alreadyRecovering)
     }
 
@@ -152,8 +147,8 @@ struct PlaybackEnginePolicyTests {
     }
 
     @Test func demuxErrorsSayWhetherRedeliveryCouldHelp() {
-        // Container and transport problems are what a server remux fixes; a
-        // codec outside the envelope is not.
+        // A server remux fixes container and transport problems, not a codec
+        // outside the envelope.
         #expect(DemuxError.openFailed("moov atom not found").cause == .delivery)
         #expect(DemuxError.seekFailed("invalid argument").cause == .delivery)
         #expect(DemuxError.unsupportedVideo("av1").cause == .undecodable)
@@ -275,8 +270,8 @@ struct PlaybackEnginePolicyTests {
         state.absorbs(refusedSeconds: refusedSeconds, samplesSinceFlush: samplesSinceFlush)
     }
 
-    /// ADTS AAC, as MPEG-TS carries it, has no AudioSpecificConfig; handed
-    /// to CoreAudio it never played and the clock waited on it forever.
+    /// ADTS AAC, as MPEG-TS carries it, has no AudioSpecificConfig. Handed to
+    /// CoreAudio it never plays and the clock waits on it forever.
     @Test func aacWithoutACodecConfigurationIsDecodedHere() {
         #expect(AudioDecodePolicy.requiresLocalPCM(
             codecID: AV_CODEC_ID_AAC, softwareVideoDecoded: false, hasCodecConfiguration: false

@@ -5,9 +5,6 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// libass behind `StyledSubtitleRenderer`: timing, placement, animation and
-/// the premultiplied output the overlay expects. The fixture test adds the
-/// demuxer's side: font attachments and raw ASS chunks.
 @Suite("Styled subtitles")
 struct StyledSubtitleRendererTests {
     static let script = """
@@ -45,7 +42,7 @@ struct StyledSubtitleRendererTests {
 
     @Test func posPlacesTheSignWhereTheScriptSays() throws {
         let image = try #require(try renderer().render(atMilliseconds: 1_500).first)
-        // Alignment 7 anchors the top-left at (160, 200) of 1920x1080; glyph
+        // Alignment 7 anchors the top-left at (160, 200) of 1920x1080. Glyph
         // bearings leave a few pixels either way.
         #expect(abs(image.rect.minX - 160.0 / 1920) < 0.01, "\(image.rect)")
         #expect(abs(image.rect.minY - 200.0 / 1080) < 0.02, "\(image.rect)")
@@ -152,7 +149,7 @@ struct StyledSubtitleRendererTests {
         #expect(StyledSubtitleRenderer(script: script, fonts: [], videoSize: nil)?
             .render(atMilliseconds: 1_500).isEmpty == false)
 
-        // Text after the drawing still reads; the commands never do.
+        // Text after the drawing still reads, and the commands never do.
         let mixed = ASSSubtitleTextParser.cue(from: "0,0,Sign,,0,0,0,,{\\p1}m 0 0 l 10 10{\\p0}Exit")
         #expect(mixed?.runs.map(\.text).joined() == "Exit")
 
@@ -231,7 +228,7 @@ struct StyledSubtitleRendererTests {
             chunks.forEach(renderer.add)
             return try #require(renderer.render(atMilliseconds: 5_000).first)
         }
-        // The Karaoke and Sign styles name the attached font; without it they
+        // The Karaoke and Sign styles name the attached font. Without it they
         // fall back to a system face and draw different pixels. Only where
         // the system lacks that family: iOS ships Chalkduster, tvOS does not.
         let family = (font.name as NSString).deletingPathExtension

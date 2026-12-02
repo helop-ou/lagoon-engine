@@ -5,9 +5,9 @@ import Testing
 
 @Suite("Video resume", .serialized)
 struct VideoResumeTests {
-    /// Unlocking an iPhone resumed video with a seek: the audio renderer was
-    /// flushed, a second of silence on the speaker, and over AirPlay the
-    /// refilled renderer stalled. Only the picture restarts now.
+    /// Resuming video with a seek flushes the audio renderer: a second of
+    /// silence on the speaker, and a stall over AirPlay. Only the picture
+    /// restarts.
     @MainActor
     @Test func resumingVideoLeavesTheAudioAndTheClockAlone() async throws {
         let (engine, audio, pictures) = try await Self.playingFixture()
@@ -63,10 +63,9 @@ struct VideoResumeTests {
     }
 
     /// The demux loop reads what is suspended and what seek is pending one
-    /// after the other. A resume and a seek that both landed in between left
-    /// the container still discarding video while the seek, which had
-    /// cancelled the resume, primed: it read audio to the end, and the
-    /// picture never came back.
+    /// after the other. A resume and a seek that both land in between must not
+    /// leave the container discarding video while the seek primes, or it reads
+    /// audio to the end and the picture never comes back.
     @MainActor
     @Test func aSeekTheLoopSeesBeforeTheResumeBringsThePictureBack() async throws {
         let (engine, _, pictures) = try await Self.playingFixture()
@@ -97,9 +96,8 @@ struct VideoResumeTests {
     }
 
     /// Suspended video is discarded unread, so a title without audio reaches
-    /// the end of the file at once. It ended where the last picture read
-    /// before the suspension did, seconds later: locking the phone on a
-    /// silent video finished it.
+    /// the end of the file at once. Taken as the title's end, it would finish
+    /// a silent video seconds after the phone locked.
     @MainActor
     @Test func aSilentTitleDoesNotEndWhereItsPictureWasSuspended() async throws {
         let url = try #require(Bundle.module.url(forResource: "no-cues", withExtension: "mkv", subdirectory: "UnindexedSeek"))
@@ -171,8 +169,7 @@ struct VideoResumeTests {
     }
 
     /// A typeset ASS script starts several events at one instant, each in
-    /// its own packet. A resume taken between two of them dropped the ones
-    /// not yet read, and a sign was missing until the next seek.
+    /// its own packet, and a resume can land between two of them.
     @Test func eventsThatShareATimeWithTheLastOneReadAreKept() {
         func sign(_ text: String) -> SubtitleEvent {
             .styledChunk(StyledSubtitleChunk(data: Data(text.utf8), startMilliseconds: 5_000, durationMilliseconds: 100))
@@ -202,9 +199,9 @@ struct VideoResumeTests {
         #expect(SubtitleReplay.mark(after: [], from: nil) == nil)
     }
 
-    /// Before the first start the playhead was still 0, and lifting a
-    /// suspension seeks to the playhead: a title resumed at half an hour
-    /// started from the beginning.
+    /// Before the first start the playhead is still 0, and lifting a
+    /// suspension seeks to the playhead, so a title resumed at half an hour
+    /// would start from the beginning.
     @MainActor
     @Test func aResumeBeforeTheFirstStartKeepsTheStartPosition() async throws {
         let url = try #require(Bundle.module.url(forResource: "av", withExtension: "mp4", subdirectory: "SeekLanding"))
@@ -314,8 +311,6 @@ private final class AudioLog: @unchecked Sendable {
     }
 }
 
-/// Starts of the pictures the renderer may show since its last flush, or
-/// since `forget()`.
 private final class PassCount: @unchecked Sendable {
     private let lock = NSLock()
     private var count = 0
@@ -342,6 +337,8 @@ private final class OnceFlag: @unchecked Sendable {
     }
 }
 
+/// Starts of the pictures the renderer may show since its last flush, or
+/// since `forget()`.
 private final class PictureLog: @unchecked Sendable {
     private let lock = NSLock()
     private var starts: [Double] = []

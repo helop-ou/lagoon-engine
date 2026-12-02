@@ -37,8 +37,8 @@ struct FrameLossBenchTests {
             Issue.record("still warming at 309.9, got \(bench.phase)")
             return
         }
-        // The first sample at or after 310 is the baseline; the 9 warmup drops
-        // never count.
+        // The first sample at or after 310 is the baseline, so the 9 warmup
+        // drops never count.
         #expect(bench.record(sample(position: 310.2, frames: 240, dropped: 9)) == nil)
         guard case .measuring = bench.phase else {
             Issue.record("expected measuring, got \(bench.phase)")

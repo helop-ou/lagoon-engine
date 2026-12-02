@@ -8,9 +8,7 @@ import Testing
 
 /// A stream whose audio changes shape mid-way (a 5.1 programme joined to a
 /// stereo advert, a 44.1 kHz stretch in 48 kHz) keeps the renderer's format
-/// and its own duration. The decoder rebuilds its resampler for every new
-/// rate or layout; it used to rebuild only for a new sample format, and read
-/// six planes from a two-plane frame.
+/// and its own duration.
 @Suite("Audio decoder resampling")
 struct AudioDecoderResampleTests {
     @Test func aLayoutChangeKeepsTheDeclaredFormatAndEverySample() throws {

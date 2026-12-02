@@ -7,9 +7,6 @@ import Testing
 import VideoToolbox
 @testable import LagoonEngine
 
-/// What the engine has to get right to line up with Apple's decoders and
-/// renderers: payload layouts, clock anchors, decoder error classification,
-/// pixel conversion, the software fixtures and demux backpressure.
 struct ApplePlaybackAlignmentTests {
     @Test func ambientViewingEnvironmentUsesAppleH274PayloadLayout() {
         let metadata = AVAmbientViewingEnvironment(
@@ -112,7 +109,7 @@ struct ApplePlaybackAlignmentTests {
         #expect(!VideoToolboxDecoder.isRecoverableFrameError(kVTInvalidSessionErr))
     }
 
-    /// A lost session (`-12903`) only means the session needs remaking; it is
+    /// A lost session (`-12903`) only means the session needs remaking. It is
     /// not a verdict on the bitstream.
     @Test func lostSessionsAreFaultsInTheSessionNotTheStream() {
         #expect(VideoToolboxDecoder.isSessionFault(kVTInvalidSessionErr))
@@ -133,7 +130,7 @@ struct ApplePlaybackAlignmentTests {
         #expect(VideoToolboxDecoder.isSessionFault(kVTAllocationFailedErr))
     }
 
-    /// One picture's fault is dropped under the damaged-run policy; the rest
+    /// One picture's fault is dropped under the damaged-run policy. The rest
     /// stay verdicts.
     @Test func onlyOnePicturesFaultsAreFrameFaults() {
         for status in [
@@ -376,8 +373,8 @@ struct ApplePlaybackAlignmentTests {
     @Test func AV1CompressedRoutingIsOfferedAndSettledAtRuntime() {
         // VTIsHardwareDecodeSupported reports silicon, and VideoToolbox has a
         // software AV1 decoder on some platforms, so AV1 is offered either way.
-        // `VideoToolboxDecoder.canDecode` settles it per stream; where it says
-        // no the engine reopens on the software path.
+        // `VideoToolboxDecoder.canDecode` settles it per stream, and where it
+        // says no the engine reopens on the software path.
         #expect(FFmpegDemuxer.usesCompressedVideoPath(
             codecID: AV_CODEC_ID_AV1,
             capabilities: PlaybackCapabilities(hardwareHEVC: true, hardwareAV1: false)
@@ -428,7 +425,7 @@ struct ApplePlaybackAlignmentTests {
 
     /// Opt-in. Set `LAGOON_AV1_FIXTURE_URL` to an AV1 file to report the
     /// libdav1d ceiling apart from the full P010/output path. Simulator values
-    /// compare revisions on one Mac; they do not predict device throughput.
+    /// compare revisions on one Mac and do not predict device throughput.
     @Test func av1FixtureReportsDecodeOnlyAndOutputCeilings() throws {
         guard let rawURL = ProcessInfo.processInfo.environment["LAGOON_AV1_FIXTURE_URL"],
               !rawURL.isEmpty else { return }
@@ -629,7 +626,7 @@ struct ApplePlaybackAlignmentTests {
         }
         #expect(decodedFrames == 24)
         // A woven field pair in motion makes adjacent rows differ far more than
-        // rows two apart. yadif on this fixture lands near 0.7; woven frames
+        // rows two apart. yadif on this fixture lands near 0.7, woven frames
         // above 1.5.
         #expect(worstCombing < 1.0, "worst combing ratio \(worstCombing)")
     }
@@ -668,7 +665,7 @@ struct ApplePlaybackAlignmentTests {
         }
         decodedFrames += try decoder.drain().count
         #expect(decoder.corruptPacketCount >= 1)
-        // The clip is 144 pictures; the damage costs the rest of its group.
+        // The clip is 144 pictures, and the damage costs the rest of its group.
         #expect(decodedFrames >= 100, "decoded \(decodedFrames)")
     }
 
@@ -997,8 +994,8 @@ struct ApplePlaybackAlignmentTests {
             playbackRate: 2
         ) == 35)
 
-        // Compressed h264 drains 90 -> 72; high water saturates at 119 from
-        // 1.5x.
+        // Compressed h264 drains 90 -> 72, and high water saturates at 119
+        // from 1.5x.
         #expect(drainTarget(
             videoIsDecoded: false,
             videoIsSoftwareDecoded: false,

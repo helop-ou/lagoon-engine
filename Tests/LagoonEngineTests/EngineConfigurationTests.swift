@@ -2,9 +2,7 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// The two seams a host configures the engine through, both defaulting to "do
-/// nothing". Serialized: two tests swap a process-wide source that other suites
-/// read.
+/// Serialized: two tests swap a process-wide source that other suites read.
 @Suite("Engine configuration", .serialized)
 struct EngineConfigurationTests {
     @Test func tuningIsInertUntilAHostInstallsASource() {

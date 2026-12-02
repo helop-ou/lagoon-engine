@@ -5,8 +5,8 @@ import Testing
 
 @Suite("Seek requests")
 struct SeekRequestTests {
-    /// The audio renderer's flush blocked the main thread for ~40 ms on the
-    /// Apple TV, so a seek queues the flush on the pump instead of waiting.
+    /// The audio renderer's flush blocks for tens of milliseconds on an Apple
+    /// TV, so a seek queues the flush on the pump instead of waiting.
     @MainActor
     @Test func aSeekDoesNotWaitForThePumpQueue() async throws {
         let url = try #require(Bundle.module.url(forResource: "two-subrip", withExtension: "mkv", subdirectory: "TextSubtitles"))
@@ -29,9 +29,9 @@ struct SeekRequestTests {
         await engine.shutdownAndRetire()
     }
 
-    /// Left at the old position by a seek back, the stopped clock made every
-    /// new picture late, and the renderer showed them at about twice speed
-    /// behind the loading indicator until they caught up with it.
+    /// Left at the old position by a seek back, the stopped clock would make
+    /// every new picture late, and the renderer would show them at about twice
+    /// speed until they caught up with it.
     @MainActor
     @Test func aSeekBackMovesTheStoppedClockToTheTarget() async throws {
         let url = try #require(Bundle.module.url(forResource: "normal", withExtension: "mp4", subdirectory: "PresentationOrder"))

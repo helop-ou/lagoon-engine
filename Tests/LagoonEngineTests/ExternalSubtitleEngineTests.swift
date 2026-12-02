@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// External subtitles through the engine: what is committed, selected and
-/// shown while a download is in flight, replaced or cancelled.
 extension ScriptedDownloadTests {
     @Suite("External subtitles on the engine")
     struct ExternalSubtitleEngineTests {

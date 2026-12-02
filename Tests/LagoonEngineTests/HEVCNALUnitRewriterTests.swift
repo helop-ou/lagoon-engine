@@ -2,11 +2,9 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// `HEVCNALUnitRewriter` drops the Dolby Vision profile 7 enhancement layer
-/// (unspec-63) and RPU (unspec-62), and applies per-NAL transforms for the P7
-/// to 8.1 rewrite. Only NALs a transform touches change, kept bytes survive
-/// verbatim, and anything unparseable or too large for its prefix passes
-/// through or is dropped, never mangled.
+/// Only NALs a transform touches change, kept bytes survive verbatim, and
+/// anything unparseable or too large for its prefix passes through or is
+/// dropped, never mangled.
 struct HEVCNALUnitRewriterTests {
     /// One length-prefixed NAL unit: 4-byte (or shorter) big-endian length,
     /// then the two HEVC header bytes, then filler.
@@ -197,8 +195,6 @@ struct HEVCNALUnitRewriterTests {
         ))
     }
 
-    /// A record that lies about its lengths carries nothing; it is never
-    /// overread.
     @Test func aTruncatedRecordIsRejectedRatherThanOverread() {
         var truncated = hvcC(arrays: [(32, 24), (33, 58), (34, 7)])
         truncated = truncated.prefix(30)

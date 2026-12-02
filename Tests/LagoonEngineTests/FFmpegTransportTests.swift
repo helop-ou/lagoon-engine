@@ -33,7 +33,7 @@ struct FFmpegTransportTests {
         #expect(io == nil)
     }
 
-    // scripts/test-ffmpeg-tls.py runs these with controlled certificates.
+    // Lagoon's scripts/test-ffmpeg-tls.py runs these with controlled certificates.
     // Ordinary runs still check the binary's default without network access.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["LAGOON_TLS_FIXTURES"] != nil))
     func certificateAndNestedRequestMatrix() async throws {
@@ -114,7 +114,7 @@ struct FFmpegTransportTests {
             total += count
         }
         // Reconnect fixtures advertise 64 KiB, then drop after 8 KiB. A valid
-        // reconnect must finish; a changed invalid certificate must stop it.
+        // reconnect must finish, and a changed invalid certificate must stop it.
         return fixture.reconnect && total != 65_536 ? -1 : total
     }
 

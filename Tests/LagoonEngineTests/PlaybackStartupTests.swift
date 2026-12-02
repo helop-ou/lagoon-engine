@@ -6,9 +6,8 @@ import Libavcodec
 import Testing
 @testable import LagoonEngine
 
-/// A slow start used to look the same as a hung one. The engine now times each
-/// step of the open, publishes how far it has got, and says when nothing has
-/// come back from the source at all.
+/// Timing each step of the open, and saying when nothing has come back from
+/// the source at all, tells a slow start from a hung one.
 @Suite("Playback startup", .serialized)
 struct PlaybackStartupTests {
     // MARK: - The timeline
@@ -47,7 +46,7 @@ struct PlaybackStartupTests {
         #expect(timeline.isSlow(at: PlaybackStartupTimeline.slowStartSeconds))
         timeline.mark(.firstByte, at: 6)
         #expect(!timeline.isSlow(at: 7))
-        // A local file reports no first byte; its opened container is enough.
+        // A local file reports no first byte, so its opened container is enough.
         var local = PlaybackStartupTimeline(began: 0)
         local.mark(.containerOpened, at: 0.1)
         #expect(!local.isSlow(at: 9))
@@ -101,9 +100,9 @@ struct PlaybackStartupTests {
     }
 
     /// FFmpeg's probe waits for a PGS track's size, which only its first
-    /// subtitle carries. Here that is 11 s in, so it read to its 5 s limit:
+    /// subtitle carries. Here that is 11 s in, so it reads to its 5 s limit:
     /// 120 frames and 42 KB, against 6 KB once sized. On a real 1080p remux
-    /// the 5 MB limit binds first, before every PGS title could start.
+    /// the 5 MB limit binds first, in front of every PGS title's start.
     @Test func aPGSTrackDoesNotHoldTheProbeToItsLimit() throws {
         let url = try #require(Bundle.module.url(forResource: "late-pgs", withExtension: "mkv", subdirectory: "LatePGS"))
         let demuxer = FFmpegDemuxer()

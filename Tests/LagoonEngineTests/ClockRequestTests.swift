@@ -5,9 +5,9 @@ import Testing
 
 @Suite("Clock requests")
 struct ClockRequestTests {
-    /// Stopping the clock held the main thread for 39–55 ms on the Apple TV,
-    /// so a pause queues the stop. A play behind it must still land after it,
-    /// or the late stop would leave the clock stopped.
+    /// Stopping the clock blocks for tens of milliseconds on an Apple TV, so a
+    /// pause queues the stop. A play behind it must still land after it, or
+    /// the late stop would leave the clock stopped.
     @MainActor
     @Test func aPauseDoesNotWaitForTheClockAndAPlayLandsAfterIt() async throws {
         let url = try #require(Bundle.module.url(forResource: "two-subrip", withExtension: "mkv", subdirectory: "TextSubtitles"))

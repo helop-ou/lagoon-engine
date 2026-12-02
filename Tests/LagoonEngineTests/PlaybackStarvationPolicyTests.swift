@@ -3,7 +3,7 @@ import Testing
 @testable import LagoonEngine
 
 /// Empty audio must count as starvation, or a film plays silent while every
-/// indicator reads healthy. Pure policy: no engine, renderer or clock.
+/// indicator reads healthy.
 @Suite("Playback starvation and stall recovery")
 struct PlaybackStarvationPolicyTests {
     private func healthy(
@@ -35,7 +35,6 @@ struct PlaybackStarvationPolicyTests {
         #expect(PlaybackStarvationPolicy.starvation(snapshot) == .audio)
     }
 
-    /// Lead is measured at the renderer; the engine's own queue is ignored.
     @Test func audioIsJudgedOnRendererDeliveryLead() {
         #expect(PlaybackStarvationPolicy.starvation(healthy {
             $0.audioDeliveryLeadSeconds = PlaybackStarvationPolicy.audioFloorSeconds + 0.01
@@ -119,7 +118,7 @@ struct PlaybackStarvationPolicyTests {
     }
 
     /// With `audioRequired` true, resume needs the renderer's own lead back
-    /// as well as the video cushion; either missing waits, and a wait long
+    /// as well as the video cushion. Either missing waits, and a wait long
     /// enough still falls back to reprime.
     @Test func audioRequiredResumeNeedsBothQueuesReady() {
         #expect(StallRecoveryPolicy.decision(
@@ -161,7 +160,7 @@ struct PlaybackStarvationPolicyTests {
 
     /// The renderer's own readiness flag lets a resume through once the
     /// lead clears `resumeAudioLeadFloorSeconds`, without waiting for the
-    /// full-second fallback; without the flag, only the full second does.
+    /// full-second fallback. Without the flag, only the full second does.
     @Test func rendererReadinessFlagResumesAboveTheFloor() {
         #expect(StallRecoveryPolicy.decision(
             elapsed: .seconds(1),

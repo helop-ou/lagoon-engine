@@ -85,8 +85,8 @@ struct DeinterlacerTests {
 
     @Test func aPredictionFollowsTheEdgeItSitsOn() {
         // A diagonal edge moving one column per row. Vertical interpolation
-        // would land halfway between the sides (the staircase artefact);
-        // following the diagonal lands on the edge's own values.
+        // would land halfway between the sides (the staircase artefact).
+        // Following the diagonal lands on the edge's own values.
         var plane = TestPlane(width: 40, height: 12) { row, column in
             column > row + 8 ? 240 : 16
         }

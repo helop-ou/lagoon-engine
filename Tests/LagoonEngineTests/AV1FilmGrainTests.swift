@@ -31,8 +31,7 @@ struct AV1FilmGrainTests {
         #expect(differedFromBare, "the fixture's grain is visible")
     }
 
-    /// The software decoder asks dav1d for the parameters and adds the grain
-    /// itself; its frames are dav1d's grained frames.
+    /// The grain the decoder adds itself must match dav1d's, frame for frame.
     @Test func theSoftwareDecoderAddsTheGrainItself() throws {
         let demuxer = FFmpegDemuxer(capabilities: PlaybackCapabilities(hardwareHEVC: true, hardwareAV1: false))
         defer { demuxer.close() }
@@ -89,7 +88,7 @@ struct AV1FilmGrainTests {
     }
 
     /// The GPU stage tone-maps PQ only. Grain handed over for a stream it
-    /// then refuses went down the transfer path and was never added.
+    /// refuses goes down the transfer path and is never added.
     @Test func grainIsHandedOverOnlyWhereTheGPUStageWillTakeTheStream() {
         func exports(_ mode: SoftwareVideoDecoder.OutputMode, _ transfer: CFString?, _ matrix: CFString?) -> Bool {
             SoftwareVideoDecoder.exportsFilmGrainToGPU(

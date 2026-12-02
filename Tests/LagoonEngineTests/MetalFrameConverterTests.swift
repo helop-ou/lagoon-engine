@@ -3,10 +3,7 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// Pins what the Metal output stage writes: an exact repack, and a tone map
-/// that matches its spec for grey, keeps black black, reaches white at the
-/// source peak, never inverts and stays neutral. Runs on the simulator GPU via
-/// the copy path.
+/// Runs on the simulator GPU through the copy path.
 struct MetalFrameConverterTests {
     private static let width = 64
     private static let height = 32
@@ -76,7 +73,7 @@ struct MetalFrameConverterTests {
 
     // The no-copy wrap is compiled out of the simulator (its driver traps on
     // malloc pages), but the guard is testable. dav1d's pooled pictures are one
-    // block; VP9 Profile 2 gets a buffer per plane from FFmpeg's default
+    // block. VP9 Profile 2 gets a buffer per plane from FFmpeg's default
     // allocator, and wrapping that span would hand the GPU unmapped heap.
     @Test func onlyPlanesFromOneAllocationMayBeWrappedWithoutCopying() {
         // A 4K 10-bit picture laid out like FFmpeg's dav1d output: 2160 visible

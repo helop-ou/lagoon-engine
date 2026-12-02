@@ -31,8 +31,9 @@ struct DecodeSessionRecoveryTests {
     }
 
     /// Locking an iPhone claims a rebuild that suspension then makes moot.
-    /// Counted as spent, the next fault after the unlock read as a rebuilt
-    /// session dying at once, and a title that decodes went to a transcode.
+    /// Counted as spent, the next fault after the unlock would read as a
+    /// rebuilt session dying at once, and send a title that decodes to a
+    /// transcode.
     @Test func aRebuildThatSuspensionMadeMootIsStillOwed() async throws {
         let (engine, seeks) = try await Self.playingEngine()
         defer { engine.shutdown() }

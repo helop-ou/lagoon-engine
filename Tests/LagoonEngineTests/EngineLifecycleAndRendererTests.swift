@@ -3,9 +3,7 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// Renderer configuration, audio renderer replacement and the lifecycle
-/// handoff a host waits on between two playbacks. The lifecycle counters are
-/// process-wide, so the suite runs serialized.
+/// The lifecycle counters are process-wide, so the suite runs serialized.
 @Suite("Engine lifecycle and renderers", .serialized)
 struct EngineLifecycleAndRendererTests {
     @Test func everyAudioRendererSpatializesStereoTheWayAVPlayerDoes() {
@@ -56,7 +54,7 @@ struct EngineLifecycleAndRendererTests {
         let bare = AudioRendererReplacement.rendererFailed.failureMessage(detail: nil)
         #expect(!bare.contains("("))
         #expect(AudioRendererReplacement.rendererFailed.failureMessage(detail: "") == bare)
-        // A reset states its cause; the renderer's error is noise.
+        // A reset states its cause, and the renderer's error is noise.
         #expect(
             AudioRendererReplacement.mediaServicesReset.failureMessage(detail: "ignored")
                 == "Playback audio could not recover after the media service restarted."

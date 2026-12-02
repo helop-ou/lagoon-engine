@@ -102,8 +102,8 @@ struct PassthroughAudioTimelineTests {
         }
     }
 
-    /// Untimed packets continue the chain; before any anchor they return nil so
-    /// the caller keeps its fallback.
+    /// Before any anchor an untimed packet returns nil, so the caller keeps its
+    /// fallback.
     @Test func untimedPacketsContinueChainButCannotAnchor() {
         var timeline = PassthroughAudioTimeline(sampleRate: 48_000, framesPerPacket: 1024)
         #expect(timeline.timing(containerSeconds: nil) == nil)

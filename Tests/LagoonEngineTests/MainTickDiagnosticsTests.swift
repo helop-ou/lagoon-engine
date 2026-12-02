@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// Pins `MainTickStatistics`' millisecond arithmetic and drain/reset contract.
 struct MainTickDiagnosticsTests {
     @Test func emptyDrainDoesNotDivideByZero() {
         var stats = MainTickStatistics()

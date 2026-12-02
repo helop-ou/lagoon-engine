@@ -36,8 +36,7 @@ struct READMEUsageTests {
         await engine.shutdownAndRetire()
     }
 
-    /// A view often has its layer before it knows what to play. That order
-    /// used to open nothing and report nothing.
+    /// A view often has its layer before it knows what to play.
     @MainActor
     @Test func aLayerAttachedBeforePreparePlaysToo() async throws {
         let url = try Self.fixture()

@@ -3,7 +3,7 @@ import Testing
 @testable import LagoonEngine
 
 /// One length-prefixed access unit of NALs of the given types. Only the header
-/// byte carries the type; the payload is arbitrary.
+/// byte carries the type, and the payload is arbitrary.
 private func accessUnit(
     types: [UInt8],
     codec: VideoRandomAccessPoint.Codec,
@@ -91,7 +91,7 @@ struct VideoRandomAccessPointTests {
     }
 
     @Test func theTypeIsReadOutOfTheRightBitsForEachCodec() {
-        // 0x65 is an H.264 IDR slice (nal_ref_idc 3); read as HEVC it is type
+        // 0x65 is an H.264 IDR slice (nal_ref_idc 3). Read as HEVC it is type
         // 50, not an IRAP. Mixing them up is the failure mode.
         #expect(VideoRandomAccessPoint.Codec.h264.nalType(0x65) == 5)
         #expect(VideoRandomAccessPoint.Codec.hevc.nalType(0x65) == 50)
@@ -109,7 +109,7 @@ struct VideoRandomAccessPointTests {
     }
 
     /// nil is "cannot tell", which every caller treats as "leave the packet
-    /// alone"; an unreadable payload is never droppable.
+    /// alone", so an unreadable payload is never droppable.
     @Test func anUnreadablePayloadIsNotClassified() {
         // A length prefix that runs past the end of the payload.
         let truncated = Data([0x00, 0x00, 0x10, 0x00, 0x65, 0xAA])
@@ -136,8 +136,8 @@ struct VideoRandomAccessPointTests {
                 codec: .h264
             ) == 1
         )
-        // hvcC keeps the field at byte 21, as the rewriter reads it; the two
-        // must agree.
+        // hvcC keeps the field at byte 21, as the rewriter reads it, and the
+        // two must agree.
         var hvcC = Data(repeating: 0, count: 23)
         hvcC[0] = 0x01
         hvcC[21] = 0xF3

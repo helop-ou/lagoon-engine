@@ -31,7 +31,7 @@ struct UnreferencedPictureReaderTests {
 
     @Test func hevcSubLayerNonReferencePicturesInTheTopLayerAreUnreferenced() {
         let single = UnreferencedPictureReader(codec: .hevc, lengthSize: 4, highestTemporalID: 0)
-        // TRAIL_N (0) in temporal layer 0 of a one-layer stream; two slices.
+        // TRAIL_N (0) in temporal layer 0 of a one-layer stream, in two slices.
         #expect(Self.check(single, [[0x00, 0x01], [0x00, 0x01]]))
         // TRAIL_R (1) and IDR_W_RADL (19) are referenced.
         #expect(!Self.check(single, [[0x02, 0x01]]))

@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// Pure scheduler policy: no cache, clock or engine. Eager pacing is judged
-/// from measured throughput against the title's average bitrate, because a 1
-/// MiB chunk is too little 4K media to move a per-chunk cushion threshold.
+/// Eager pacing is judged from measured throughput against the title's average
+/// bitrate, because a 1 MiB chunk is too little 4K media to move a per-chunk
+/// cushion threshold.
 @Suite("Playback fill policy")
 struct PlaybackFillPolicyTests {
     // MARK: - beforeFetch
@@ -361,8 +361,6 @@ struct PlaybackFillPolicyTests {
         ) == nil)
     }
 
-    // MARK: - Helpers
-
     // MARK: - Request size
 
     @Test func aDistantFastLinkGetsAboutASecondOfTransferPerRequest() {
@@ -403,6 +401,8 @@ struct PlaybackFillPolicyTests {
         #expect(PlaybackFillPolicy.requestBytes(bytesPerSecond: .infinity, firstByteSeconds: 0.1, minimum: minimum) == minimum)
         #expect(PlaybackFillPolicy.requestBytes(bytesPerSecond: mbps(100), firstByteSeconds: 0, minimum: minimum) == minimum)
     }
+
+    // MARK: - Helpers
 
     private let mebibyte = 1_024 * 1_024
 
