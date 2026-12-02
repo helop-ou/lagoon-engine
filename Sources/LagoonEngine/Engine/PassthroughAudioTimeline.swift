@@ -54,20 +54,28 @@ nonisolated struct PassthroughAudioTimeline {
                     lastOverlapSeconds = -delta
                     return nil
                 }
-                if delta > gapTolerance {
-                    sampleTime = Int64((containerSeconds * Double(sampleRate)).rounded())
+                if delta > gapTolerance, let position = samplePosition(containerSeconds) {
+                    sampleTime = position
                 }
             }
-        } else if let containerSeconds {
-            sampleTime = Int64((containerSeconds * Double(sampleRate)).rounded())
+        } else if let containerSeconds, let position = samplePosition(containerSeconds) {
+            sampleTime = position
         } else {
             return nil
         }
-        nextSampleTime = sampleTime + framesPerPacket
+        let (next, overflow) = sampleTime.addingReportingOverflow(framesPerPacket)
+        guard !overflow else { return nil }
+        nextSampleTime = next
         return CMSampleTimingInfo(
             duration: CMTime(value: framesPerPacket, timescale: sampleRate),
             presentationTimeStamp: CMTime(value: sampleTime, timescale: sampleRate),
             decodeTimeStamp: .invalid
         )
+    }
+
+    /// Nil when a damaged stamp is beyond what a sample count holds. The
+    /// chain then carries on as if the packet had no stamp.
+    private func samplePosition(_ containerSeconds: Double) -> Int64? {
+        Int64(exactly: (containerSeconds * Double(sampleRate)).rounded())
     }
 }

@@ -2142,12 +2142,12 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         return VideoToolboxDecoder.isFrameFault(OSStatus(underlying.code))
     }
 
-    nonisolated private static func refusedSampleMilliseconds(_ error: Error?) -> Int? {
+    nonisolated static func refusedSampleMilliseconds(_ error: Error?) -> Int? {
         guard let value = (error as? NSError)?
             .userInfo[AVErrorPresentationTimeStampKey] as? NSValue else { return nil }
         let stamp = value.timeValue
-        guard stamp.isValid, stamp.seconds.isFinite else { return nil }
-        return Int((stamp.seconds * 1_000).rounded())
+        guard stamp.isValid else { return nil }
+        return Int(exactly: (stamp.seconds * 1_000).rounded())
     }
 
     // MARK: - Clock observation

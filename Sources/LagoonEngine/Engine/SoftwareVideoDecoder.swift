@@ -289,6 +289,14 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
             && width.isMultiple(of: 2) && height.isMultiple(of: 2)
     }
 
+    /// The frame duration in the stream's ticks as a `CMTime`, invalid when
+    /// there is none or a damaged value overflows.
+    static func frameDuration(_ duration: Int64, timeBase: AVRational) -> CMTime {
+        let (value, overflow) = duration.multipliedReportingOverflow(by: Int64(timeBase.num))
+        guard duration > 0, !overflow else { return .invalid }
+        return CMTime(value: value, timescale: max(timeBase.den, 1))
+    }
+
     /// H.264 only when interlaced or 10-bit, so a progressive 8-bit H.264
     /// failure surfaces instead of quietly decoding on the CPU.
     static func supports(
@@ -1019,13 +1027,8 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
             ?? exactPTS
         let duration: CMTime = if let timeline {
             timeline.frameDuration
-        } else if frame.pointee.duration > 0 {
-            CMTime(
-                value: frame.pointee.duration * Int64(timeBase.num),
-                timescale: max(timeBase.den, 1)
-            )
         } else {
-            .invalid
+            Self.frameDuration(frame.pointee.duration, timeBase: timeBase)
         }
         return CMSampleTimingInfo(
             duration: duration,
