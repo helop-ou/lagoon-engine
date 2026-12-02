@@ -48,7 +48,7 @@ LIBRARIES = {
     "Libavformat": "libavformat",
     "Libswresample": "libswresample",
 }
-# Headers upstream installs for hardware APIs no Apple SDK has; a module a
+# Headers upstream installs for hardware APIs no Apple SDK has. A module a
 # Swift target imports cannot include them.
 MODULE_EXCLUDES = {
     "Libavutil": ("hwcontext_vulkan.h", "hwcontext_vdpau.h", "hwcontext_vaapi.h", "hwcontext_qsv.h",
@@ -77,8 +77,8 @@ FORBIDDEN_DEFINED_SYMBOLS = (
     "_ff_http_protocol", "_ff_https_protocol", "_ff_tls_protocol",
     "_ff_tcp_protocol", "_ff_udp_protocol",
 )
-# Libraries these artifacts must not link: the TLS/bignum stack that left with
-# the network stack, and the Vulkan/libplacebo/shaderc/libass player stack.
+# Libraries these artifacts must not link: the TLS/bignum stack only the
+# network code needs, and the Vulkan/libplacebo/shaderc/libass player stack.
 FORBIDDEN_UNDEFINED_PREFIXES = (
     "_gnutls_", "_nettle_", "___gmpz_", "___gmpn_",
     "_vkGet", "_vkCreate", "_pl_", "_shaderc_", "_ass_",
@@ -263,7 +263,7 @@ def main():
     with tarfile.open(archive) as tar:
         tar.extractall(work, filter="data")
     for patch in PATCHES:
-        # Artifacts/FFmpeg.README.md describes each one.
+        # Each patch has its entry in Artifacts/FFmpeg.README.md.
         print(f"Applying {patch.name}", flush=True)
         with patch.open() as stream:
             subprocess.run(["patch", "-p1", "--batch"], cwd=source, stdin=stream, check=True)
@@ -292,8 +292,8 @@ def main():
                 "--enable-pic", "--enable-runtime-cpudetect", "--disable-autodetect", "--disable-programs",
                 "--disable-doc", "--disable-debug", "--disable-avdevice", "--disable-avfilter", "--disable-swscale",
                 "--disable-filters", "--disable-devices", "--disable-bzlib", "--disable-iconv",
-                # x86_64 is only ever an Intel simulator; nasm objects carry no
-                # platform load command. Same trade as build-dav1d.sh.
+                # x86_64 is only ever an Intel simulator, and nasm objects carry
+                # no platform load command. Same trade as build-dav1d.sh.
                 "--disable-xlib", "--disable-x86asm", "--disable-network", "--disable-protocols",
                 "--enable-protocol=file", "--enable-protocol=data",
                 "--enable-libxml2", "--enable-zlib",
@@ -327,7 +327,7 @@ def main():
             run(["lipo", "-create", *[build / directory / f"{directory}.a" for build in builds],
                  "-output", framework / name])
             # Upstream's public headers as `make install-headers` lays them
-            # out; their cross-includes resolve across the four frameworks.
+            # out. Their cross-includes resolve across the four frameworks.
             shutil.copytree(primary / "install" / PREFIX.lstrip("/") / "include" / directory,
                             framework / "Headers")
             shutil.copyfile(primary / "config.h", framework / "Headers/config.h")

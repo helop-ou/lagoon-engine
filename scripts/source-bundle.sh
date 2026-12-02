@@ -25,8 +25,8 @@
 #   README.txt                how the pieces fit together
 #
 # FriBidi is linked statically inside Libass.xcframework. libass (ISC),
-# FreeType (FTL) and HarfBuzz (MIT) in the same framework are permissive; their
-# licences travel in the framework's LICENSES folder.
+# FreeType (FTL) and HarfBuzz (MIT) in the same framework are permissive, and
+# their licences travel in the framework's LICENSES folder.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

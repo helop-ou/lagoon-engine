@@ -6,7 +6,7 @@
 #
 # Provenance: FFmpeg n8.1.2's set as selected by MPVKit 1.0.0, parsed from its
 # FFMPEG_CONFIGURATION, so building here decodes exactly what MPVKit did. The
-# last two decoders are external, dav1d (AV1) and uavs3d (AVS3); the script
+# last two decoders are external, dav1d (AV1) and uavs3d (AVS3). The script
 # enables the libraries they wrap.
 #
 # To regenerate after an FFmpeg bump, build once and read the list back out of

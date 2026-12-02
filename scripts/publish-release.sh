@@ -61,7 +61,6 @@ notes="$(awk -v v="## ${tag}" '
 ok "changelog entry read for ${tag}"
 
 # 3. gh tags through the API, so the revision must already be on the remote.
-#    Catches an unpushed main.
 sha="$(git -C "$root" rev-parse --verify "${rev}^{commit}")" \
     || die "cannot resolve revision ${rev}"
 git -C "$root" fetch --quiet origin || die "could not reach origin"
@@ -81,9 +80,7 @@ slug="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)" \
 ok "releasing into ${slug}"
 
 # 5. The vendored frameworks carry their own terms, so the materials must be
-#    in the tree. GitHub's source archive holds them, but not FFmpeg's source,
-#    which the LGPL wants offered from the same place as the binaries: the
-#    release attaches that bundle (step 6).
+#    in the tree, where GitHub's source archive picks them up.
 missing=""
 materials=(LICENSE Artifacts/FFmpeg.README.md Artifacts/Libdovi.README.md)
 if git -C "$root" cat-file -e "${sha}:scripts/build-libass.sh" 2>/dev/null; then
@@ -95,7 +92,8 @@ done
 [ -z "$missing" ] || die "the revision is missing dependency materials:${missing}"
 ok "licence and provenance materials are in the archive"
 
-# 6. FFmpeg's corresponding source, attached to the release it belongs to.
+# 6. The LGPL wants FFmpeg's source offered from the same place as the
+#    binaries, and GitHub's source archive does not hold it.
 bundle_dir="$(mktemp -d)"
 trap 'rm -rf "$bundle_dir"' EXIT
 bundle="$("$root/scripts/source-bundle.sh" ffmpeg "$tag" "$bundle_dir" --rev "$sha")" \

@@ -9,9 +9,9 @@
 # Requires meson and ninja (brew install meson ninja).
 #
 # mpvkit/libdav1d-build passes -Denable_asm=false to silence a "No platform
-# load command found" warning, so AV1 ran dav1d's C path: 11.4 fps on Apple TV
-# against the 23.976 a 4K HDR10+ episode needs. Passing -target to the
-# assembler fixes the warning and keeps the SIMD.
+# load command found" warning, which leaves AV1 on dav1d's C path, too slow for
+# 4K on Apple TV. Passing -target to the assembler fixes the warning and keeps
+# the SIMD.
 #
 # Simulator and macOS slices are fat arm64 + x86_64, because a
 # `generic/platform=tvOS Simulator` build links both. Only arm64 gets assembly:
@@ -19,14 +19,14 @@
 #   * arm64 is every device and Apple silicon simulators. The check below fails
 #     the build if its assembly goes missing.
 #   * x86_64 runs only in an Intel Mac simulator. Its nasm objects cannot carry
-#     a platform load command and would print 46 warnings per clean link, so
-#     it stays on the C path. Acceptable only because it never ships.
+#     a platform load command and would warn on every clean link, so it stays
+#     on the C path. Acceptable only because it never ships.
 #
 set -euo pipefail
 
 DAV1D_VERSION="1.5.4"
 DAV1D_REPO="https://code.videolan.org/videolan/dav1d.git"
-# Matches the app's deployment targets; the artifact cannot be used below them.
+# Matches the app's deployment targets. The artifact cannot be used below them.
 TVOS_MIN="26.0"
 IOS_MIN="26.0"
 MACOS_MIN="14.0"
@@ -60,7 +60,6 @@ verify_asm() {
         slice="$(basename "$(dirname "$(dirname "$binary")")")"
         for arch in $(lipo -archs "$binary" 2>/dev/null); do
             local count
-            # x86_64 carries no assembly on purpose; see the header.
             if [ "$arch" != "arm64" ]; then
                 printf '   %-34s %-7s C only, by design\n' "$slice" "$arch"
                 continue
@@ -100,7 +99,7 @@ fi
 
 # group | sdk | arch | clang target triple | platform name for Info.plist
 #
-# One build per architecture; a group's architectures are lipo'd into one fat
+# One build per architecture. A group's architectures are lipo'd into one fat
 # framework (an xcframework slice).
 builds=(
     "tvos|appletvos|arm64|arm64-apple-tvos${TVOS_MIN}|AppleTVOS"
@@ -203,12 +202,10 @@ framework module Libdav1d [system] {
     export *
 }
 MODULE
-    # MinimumOSVersion is deliberately above any real OS, like every sibling
-    # artifact. App Store validation (ITMS-90208) rejects a framework whose
-    # minimum equals the app's, because Xcode builds a stub dylib per binary
-    # target with this value. It has no runtime meaning: dav1d links
-    # statically and the stub never loads. -target sets the real deployment
-    # target.
+    # Deliberately above any real OS, like every sibling artifact: Xcode builds
+    # a stub dylib per binary target with this value, and App Store validation
+    # (ITMS-90208) rejects one whose minimum equals the app's. The stub never
+    # loads, and -target sets the real deployment target.
     min="100.0"
     cat > "$fw/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
