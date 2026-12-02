@@ -9,14 +9,13 @@ import OSLog
 /// by AVSampleBufferDisplayLayer / AVSampleBufferAudioRenderer under an
 /// AVSampleBufferRenderSynchronizer.
 ///
-/// h264 passes through compressed; HEVC and hardware AV1 decode with
-/// VideoToolbox; other AV1, VP9 and legacy codecs software-decode to
-/// NV12/P010. aac/mp3/ac3/eac3 pass through, other audio decodes to LPCM.
-/// `DeviceProfile.lagoon` advertises exactly this, so anything else arrives
-/// as an fMP4 HLS transcode.
+/// Video decodes with VideoToolbox where the device can, and with libavcodec
+/// to NV12/P010 otherwise. aac/mp3/ac3/eac3 pass through, other audio decodes
+/// to LPCM. The host's device profile must advertise exactly this, so
+/// anything else arrives as an fMP4 HLS transcode.
 ///
-/// Threading: state and transport on the main actor; demux on its own serial
-/// queue, feeding two thread-safe queues the renderers' pumps drain.
+/// Threading: state and transport on the main actor. Demux runs on its own
+/// serial queue, feeding two thread-safe queues the renderers' pumps drain.
 @Observable
 public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnostics {
     private(set) public var timePosition: Double = 0
@@ -24,7 +23,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     private(set) public var isPaused = false
     private(set) public var isBuffering = true
     private(set) public var rate: Double = 1
-    /// Sync correction on top of `rate`; 1 outside a SyncPlay group. The
+    /// Sync correction on top of `rate`, 1 outside a SyncPlay group. The
     /// synchronizer only ever gets `effectiveRate`.
     @ObservationIgnored private(set) var correctionRate: Double = 1
     private(set) public var videoSize: CGSize?
@@ -45,7 +44,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     private(set) public var audioOutputPathDiagnostic = "compressed"
     public private(set) var videoPerformance: VideoPerformanceSnapshot?
     private(set) public var stallCount = 0
-    /// Stalls confirmed as audio-caused; a subset of `stallCount`.
+    /// Stalls confirmed as audio-caused, a subset of `stallCount`.
     private(set) public var audioStallCount = 0
     /// Episodes with no audio scheduled ahead of the clock. Counted whether
     /// or not `buffersOnAudioStarvation` also stops the clock.
@@ -61,7 +60,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// AVFoundation event took the same path as a real notification.
     private(set) public var audioRendererRecoveryCount = 0
     private(set) public var mediaServicesResetRecoveryCount = 0
-    /// Frame-loss bench progress for the HUD; nil unless the bench is on.
+    /// Frame-loss bench progress for the HUD, nil unless the bench is on.
     public private(set) var benchStatus: String?
     /// True once a bench window freezes its result, so a scripted run can
     /// leave through the clean teardown path instead of being killed.
@@ -157,13 +156,13 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         max(demuxedThroughSeconds - clockPosition, 0)
     }
 
-    /// Which limit last stopped the demuxer reading; nil while it reads.
+    /// Which limit last stopped the demuxer reading, nil while it reads.
     public var demuxReadAheadLimit: DemuxReadAheadLimit? {
         shared.withLock { $0.demuxReadAheadLimit }
     }
 
-    /// Timestamp gaps in the audio feed: measurable crackle. Should stay 0;
-    /// growth means the renderer is fed a misaligned timeline.
+    /// Timestamp gaps in the audio feed: measurable crackle. Growth means the
+    /// renderer is fed a misaligned timeline.
     public var audioTimingGapCount: Int {
         audioContinuity.gapCount
     }
@@ -179,7 +178,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         let readFraction = io.elapsedSeconds > 0 ? io.readSeconds / io.elapsedSeconds : 0
         // Cost per frame first: unlike a rate, it does not fall when the
         // decoder is throttled. `budget` is it as a share of one frame
-        // period; at 100% or more the device cannot hold frame rate.
+        // period, and at 100% or more the device cannot hold frame rate.
         let frameRate = demuxer.videoFrameRate > 0 ? demuxer.videoFrameRate : 24
         var line = String(
             format: "%.1f ms/frame · budget %.0f%% · decode %.1f · convert %.1f (surface %.1f) · %.1f fps now · read %.0f%% · pending %d",
@@ -228,7 +227,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             + " decoderDelay=\(stage.decoderDelay)"
     }
 
-    /// Proof the Dolby Vision profile 7 rewrite engaged, for the HUD; nil
+    /// Proof the Dolby Vision profile 7 rewrite engaged, for the HUD. nil
     /// until a profile 7 track appears.
     public var dolbyVisionRewriteInfo: String? {
         guard let stats = demuxer.dolbyVisionRewriteStats else {
@@ -263,7 +262,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Passthrough audio the demuxer dropped before any renderer saw it; nil
+    /// Passthrough audio the demuxer dropped before any renderer saw it, nil
     /// until something drops. `aGaps` cannot see this path, so drops here
     /// are a different fault from `aGaps` climbing.
     public var audioPacketDropInfo: String? {
@@ -348,8 +347,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     @ObservationIgnored nonisolated(unsafe) private var videoRequestsArmed = false
     @ObservationIgnored nonisolated(unsafe) private var audioRequestsArmed = false
     /// Request-block calls that found nothing to give. The pump disarms on
-    /// each, so this stays near zero; a busy loop would count thousands a
-    /// second. Atomic because the regression probe reads it.
+    /// each, so this stays near zero, and a busy loop would count thousands
+    /// a second. Atomic because the regression probe reads it.
     @ObservationIgnored nonisolated private let idleRequestCounter = Atomic<Int>(0)
 
     nonisolated public var idleRequestCallbacks: Int {
@@ -404,7 +403,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     @ObservationIgnored private var benchTickCount = 0
     @ObservationIgnored private var performanceMetricsLoadInFlight = false
 
-    // Written on main, read on the demux loop (or vice versa) — all simple
+    // Written on main and read on the demux loop, or the reverse: simple
     // value types behind one lock.
     @ObservationIgnored nonisolated private let shared = SharedState()
     @ObservationIgnored nonisolated private let subtitleStore = SubtitleStore()
@@ -425,9 +424,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     @ObservationIgnored nonisolated(unsafe) private var attachedDisplayLayer: AVSampleBufferDisplayLayer?
     @ObservationIgnored nonisolated(unsafe) private var audioRenderer: AVSampleBufferAudioRenderer?
     @ObservationIgnored nonisolated private let synchronizer = AVSampleBufferRenderSynchronizer()
-    /// Every rate change goes through here in order. Stopping the clock held
-    /// the main thread for 39–55 ms on the Apple TV, so a stop is not waited
-    /// for. Starts are, since a caller reads the clock right after one.
+    /// Every rate change goes through here in order. Stopping the clock holds
+    /// the main thread for tens of milliseconds on the Apple TV, so a stop is
+    /// not waited for. Starts are, since a caller reads the clock right after.
     @ObservationIgnored nonisolated let clockQueue = DispatchQueue(label: "ee.helop.lagoon.clock", qos: .userInteractive)
     /// The rate last asked of the synchronizer, which may still be applying it.
     @ObservationIgnored private var requestedClockRate: Float = 0
@@ -529,7 +528,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     /// Opens a media source and gets ready to play it.
     ///
-    /// Returns immediately; opening, probing and first decode run on the
+    /// Returns immediately. Opening, probing and first decode run on the
     /// engine's queues. Watch `onPlaybackStarted` and `onError`.
     ///
     /// The engine decides from `delivery` whether to cache: a stable file
@@ -540,7 +539,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     ///   - itemID: The host's opaque ID, matched against a staged
     ///     successor. Empty plays without a cache.
     ///   - delivery: Whether the bytes are a stable file or a manifest.
-    ///   - expectedLength: The content length if known; saves a probe.
+    ///   - expectedLength: The content length if known, which saves a probe.
     ///   - initialAudioOrdinal: Audio track to select, or nil for the
     ///     container's default.
     ///   - authorization: A credential sent with every request.
@@ -602,8 +601,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     ///
     /// One successor at a time. A later `prepare` with the same `itemID` and
     /// URL promotes the warmed scope, so a handoff keeps what it fetched.
-    /// Staging suspends this engine's own fill (one proactive download at a
-    /// time); the active file's cached bytes stay readable.
+    /// Staging suspends this engine's own fill, one proactive download at a
+    /// time. The active file's cached bytes stay readable.
     ///
     /// - Parameter warms: Whether to also fetch a bounded head start. False
     ///   when the handoff is already under way.
@@ -659,8 +658,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         suspendBufferFillInternal()
     }
 
-    /// Resumes filling after a suspension. A successor being warmed keeps
-    /// the link; nothing restarts underneath it.
+    /// Resumes filling after a suspension, unless a successor being warmed
+    /// holds the link.
     public func resumeBufferFill() {
         guard bufferFillTask == nil, successorWarmTask == nil else { return }
         startBufferFill()
@@ -723,8 +722,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             timer.resume()
         }
 
-        // 0.1 s so subtitle cues land on time; timePosition still only
-        // publishes on 0.25 s deltas.
+        // 0.1 s so subtitle cues land on time.
         timeObserver = synchronizer.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.1, preferredTimescale: 600),
             queue: .main
@@ -770,17 +768,15 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Every audio renderer this engine owns, so a replacement after a
-    /// failure or media-services reset sounds the same.
-    ///
-    /// `AVSampleBufferAudioRenderer` defaults to spatializing `multichannel`
-    /// only, unlike `AVPlayerItem`, so stereo would play flat on AirPods.
-    /// This only permits spatialization; the viewer's setting still decides.
     /// Set by tests that start a real engine, so a test run is silent.
     nonisolated(unsafe) static var mutesAudioForTesting = false
 
+    /// Every audio renderer this engine owns, so a replacement after a
+    /// failure or media-services reset sounds the same.
     static func makeAudioRenderer() -> AVSampleBufferAudioRenderer {
         let renderer = AVSampleBufferAudioRenderer()
+        // The default spatializes multichannel only, unlike `AVPlayerItem`,
+        // so stereo would play flat on AirPods. The viewer's setting decides.
         renderer.allowedAudioSpatializationFormats = .monoStereoAndMultichannel
         // Otherwise pitch changes with rate. Time-domain keeps speech natural
         // at 1.25x/1.5x.
@@ -795,8 +791,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         guard isPaused || requestedClockRate == 0 else { return }
         isPaused = false
         EngineDiagnostics.record(.playbackPlay, ["position": .double(timePosition.rounded(toPlaces: 1))])
-        // A buffering engine resumes when its queue gate is satisfied;
-        // forcing the clock here would run its timebase ahead of the samples.
+        // A buffering engine resumes when its queue gate is satisfied.
+        // Forcing the clock here would run its timebase ahead of the samples.
         if !isBuffering {
             setClockRate(Float(effectiveRate))
         }
@@ -1017,8 +1013,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                 subtitleStore.replaceExternalTrack(with: cues)
             } else {
                 subtitleStore.resetForEmbeddedPlayback()
-                // A text stream's recent lines are already here; replay them
-                // rather than seek. libass takes its share once it starts.
+                // A text stream's recent lines are already here, so replay
+                // them rather than seek. libass takes its share once it starts.
                 let stream = state.selectedSubtitleStreamIndex
                 if state.textSubtitleStreamIndices.contains(stream) {
                     for event in state.subtitleBacklog.events(for: stream) {
@@ -1063,7 +1059,6 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         refreshSubtitles(at: timePosition)
     }
 
-    /// Fetches and parses an external subtitle (vtt/srt delivery).
     private func loadExternalSubtitle(ordinal: Int) {
         let index = ordinal - embeddedSubtitleCount - 1
         guard externalSubtitles.indices.contains(index) else { return }
@@ -1085,7 +1080,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                 guard !Task.isCancelled, let self, !self.shutdownRequested, self.externalLoadToken == token else { return }
                 self.subtitleLoadState = .failed(id: ordinal, title: title, message: ExternalSubtitleLoader.message(for: error))
                 self.externalLoadTask = nil
-                // Playback continues without the track; worth a report
+                // Playback continues without the track. Worth a report
                 // because the viewer asked for it and did not get it.
                 let detail = PlaybackFailureDetail(stage: .subtitle, error: error)
                 var fields = detail.fields
@@ -1162,8 +1157,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         // Wake a demux loop asleep on backpressure so it sees cancellation.
         videoQueue.interruptWaits()
         audioQueue.interruptWaits()
-        // Aborts any av_* call blocked in network I/O; a wedged open would
-        // otherwise freeze teardown.
+        // Aborts any av_* call blocked in network I/O, so a wedged open
+        // cannot freeze teardown.
         demuxer.interrupt()
         if let timeObserver {
             synchronizer.removeTimeObserver(timeObserver)
@@ -1273,7 +1268,6 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Milliseconds for a `Duration`, for the `SoakWait` prints.
     nonisolated private static func milliseconds(_ duration: Duration) -> Double {
         Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
     }
@@ -1352,11 +1346,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     // MARK: - Seeking
 
-    /// Empties the renderers and their queues, and forgets their anchors.
-    /// Pump queue only, to serialize with enqueues. `seek(to:)` calls it, and
-    /// the demux loop calls it again when it performs the seek: a read
-    /// blocked during the first call returns an old-position packet whose
-    /// PTS `PlaybackClockAnchor` would otherwise anchor a backward scrub on.
+    /// Pump queue only, to serialize with enqueues. The demux loop calls it
+    /// again when it performs a seek: a read blocked during the first call
+    /// returns an old-position packet that would anchor a backward scrub.
     nonisolated private func flushRenderersAndQueues() {
         // Queues first: emptying them wakes a demux loop waiting for room,
         // which starts its seek while the audio renderer's flush (~40 ms on
@@ -1383,13 +1375,13 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     public func seek(to target: Double) {
         let clamped = max(0, duration > 0 ? min(target, duration - 1) : target)
         EngineDiagnostics.record(.playbackSeek, ["position": .double(clamped.rounded(toPlaces: 1))])
-        // Optimistic: the playhead moves now; the engine resumes from here.
+        // Optimistic: the playhead moves now, and the engine resumes from here.
         timePosition = clamped
         didFinish = false
         removeFinishObserver()
         bufferingTargetSeconds = clamped
         setBuffering(true)
-        // A pending group start is now stale; a new one follows Ready.
+        // A pending group start is now stale. A new one follows Ready.
         scheduledStartHostTime = nil
         abandonStallRecovery()
         stopClock(at: clamped)
@@ -1431,8 +1423,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     }
 
     /// Audio-only playback in the background: video is discarded and not
-    /// decoded; audio, the clock, subtitles and the finish boundary carry
-    /// on. Resuming restarts only the picture, on a keyframe with a fresh
+    /// decoded, while audio, the clock, subtitles and the finish boundary
+    /// carry on. Resuming restarts only the picture, on a keyframe with a fresh
     /// decoder session, while audio plays on.
     public func setVideoOutputSuspended(_ suspended: Bool) {
         updateVideoSuspension { $0.videoSuspendedByHost = suspended }
@@ -1448,11 +1440,10 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Applies a change to what suspends video. Suspending flushes the video
-    /// path. Resuming while playing restarts only the picture: a seek would
-    /// flush the audio too, a second of silence on unlocking an iPhone, and
-    /// over AirPlay the refilled renderer stalled. Paused or buffering, a
-    /// seek costs nothing audible and shows the picture at the clock.
+    /// Resuming while playing restarts only the picture: a seek would flush
+    /// the audio too, a second of silence on unlocking an iPhone, and over
+    /// AirPlay the refilled renderer stalled. Paused or buffering, a seek
+    /// costs nothing audible.
     private func updateVideoSuspension(_ change: (inout SharedState.State) -> Void) {
         let resumesInPlace = !isPaused && !isBuffering && didNotifyPlaybackStarted && !didFinish
         let (changed, suspended) = shared.withLock { state -> (Bool, Bool) in
@@ -1560,7 +1551,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         if !didNotifyPlaybackStarted {
             didNotifyPlaybackStarted = true
             finishStartup()
-            // Fill starts only once the picture is up; until then the
+            // Fill starts only once the picture is up. Until then the
             // foreground read has the link.
             startBufferFill()
             onPlaybackStarted?()
@@ -1672,7 +1663,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                 )
             }
         })
-        // Hard failure has no notification, only KVO on `status`; unobserved,
+        // Hard failure has no notification, only KVO on `status`. Unobserved,
         // a failed renderer plays on silently. KVO arrives off the main
         // thread, hence the hop instead of `assumeIsolated`.
         audioStatusObservation = renderer.observe(\.status, options: [.new]) {
@@ -1827,7 +1818,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                             "position": .double(recoveryPosition.rounded(toPlaces: 1)),
                         ]) { _, new in new }.merging(replacementFields) { _, new in new }
                     )
-                    // Refills and re-anchors; a paused engine stays paused.
+                    // Refills and re-anchors. A paused engine stays paused.
                     self.seek(to: recoveryPosition)
                 }
             }
@@ -1838,7 +1829,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     /// Rides the clock's tick, so only a jam that lets the clock run is
     /// seen: the renderer took a little, playback began, and it took no
-    /// more. That is how both known ones went.
+    /// more.
     private func watchForJammedAudioRenderer(at seconds: Double) {
         guard !shutdownRequested, !isPaused, !audioRendererRecoveryExhausted,
               audioRendererReplacementID == nil,
@@ -1950,7 +1941,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             guard let self, !self.shutdownRequested else { return }
             self.diagnosticFaultGate.setAudioDeliverySuspended(false)
             self.audioDeliverySuspendedForDiagnostics = false
-            // Drop audio the clock already passed; a real recovery never
+            // Drop audio the clock already passed. A real recovery never
             // hands it over, and it uses up the resume rule's budget.
             let clock = self.timePosition
             self.audioQueue.dropLeading { Self.presentationEnd(of: $0).map { $0 < clock } ?? false }
@@ -1990,7 +1981,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     }
 
     /// Regression hook for a renderer that fails for real: AAC described by
-    /// its bare config, as it was before the ES descriptor. The simulator's
+    /// its bare config rather than an ES descriptor. The simulator's
     /// renderer fails on the first packet of an HE-AAC track described so.
     /// Call before `prepare`.
     func simulateBareAACConfigForRegression() {
@@ -2130,8 +2121,6 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         ))
     }
 
-    /// The stamp of the sample a renderer refused, in media milliseconds.
-    /// The only `userInfo` field read: a number, never a name or URL.
     /// `AVErrorDecodeFailed` over one picture's VideoToolbox fault, as
     /// `VideoToolboxDecoder.isFrameFault` names them.
     nonisolated static func isRendererFrameFault(_ error: Error?) -> Bool {
@@ -2142,6 +2131,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         return VideoToolboxDecoder.isFrameFault(OSStatus(underlying.code))
     }
 
+    /// The stamp of the sample a renderer refused, in media milliseconds.
+    /// The only `userInfo` field read: a number, never a name or URL.
     nonisolated static func refusedSampleMilliseconds(_ error: Error?) -> Int? {
         guard let value = (error as? NSError)?
             .userInfo[AVErrorPresentationTimeStampKey] as? NSValue else { return nil }
@@ -2153,7 +2144,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     // MARK: - Clock observation
 
     private func observeTime(_ time: CMTime) {
-        // Soak diagnostic into `mainTick`; costs one Bool read when off.
+        // Soak diagnostic into `mainTick`, one Bool read when off.
         let tick: (start: ContinuousClock.Instant, interval: Duration?)?
         if ProcessCPUTrace.enabled {
             let start = ContinuousClock.now
@@ -2178,7 +2169,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         refreshSubtitles(at: seconds)
         // Stall detection: the clock caught up with the demuxer before the
         // end. Hold the clock rather than freeze frames under it. Video
-        // always recovers; audio is counted, and recovers only when
+        // always recovers. Audio is counted, and recovers only when
         // `buffersOnAudioStarvation` is on.
         switch starvation(at: seconds) {
         case .video:
@@ -2353,7 +2344,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             audioStallCount += 1
         }
         // The fill loop, which publishes the cache's state, stands down for a
-        // stall; a host reading the link's rate now should see it current.
+        // stall. A host reading the link's rate now should see it current.
         publishBufferState(cacheSessionForFill?.metrics)
         EngineDiagnostics.record(.playbackStallBegin, [
             "position": .double(timePosition.rounded(toPlaces: 1)),
@@ -2494,7 +2485,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// One dry 100 ms tick is not starvation; the queue may refill next
+    /// One dry 100 ms tick is not starvation, since the queue may refill next
     /// turn. Confirm first, or healthy VC-1 playback micro-stalls.
     private func confirmStallIfPersistent() {
         guard stallConfirmationTask == nil else { return }
@@ -2548,7 +2539,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     private func refreshSubtitles(at seconds: Double) {
         let active = subtitleStore.active(at: seconds)
-        // libass draws the picture on its own clock; the parsed cues only
+        // libass draws the picture on its own clock. The parsed cues only
         // supply the text Media Accessibility reads.
         if shared.withLock({ $0.styledSubtitleRenderer != nil || $0.styledSubtitlePending }) {
             let text = active.textCues.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n")
@@ -2567,13 +2558,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Stops the current styled renderer and, when the selected track is ASS
-    /// (embedded, or a sidecar's `externalScript`), starts one for it. Runs on
-    /// `styledSubtitleQueue`: synchronously from the demux loop on open, and
-    /// queued from the main actor on a track change. The demux callback reads
-    /// the renderer under the same lock, so no chunk reaches the wrong one,
-    /// and `generation` drops the work of a selection already replaced.
-    /// Well past the events a seek re-demuxes; a renderer that never starts
+    /// Well past the events a seek re-demuxes. A renderer that never starts
     /// cannot grow the backlog without bound.
     nonisolated static let pendingStyledChunkLimit = 4_096
 
@@ -2586,6 +2571,10 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         let frameRate: Double
     }
 
+    /// Runs on `styledSubtitleQueue`: synchronously from the demux loop on
+    /// open, and queued from the main actor on a track change. The demux
+    /// callback reads the renderer under the same lock, so no chunk reaches
+    /// the wrong one, and `generation` drops a selection already replaced.
     nonisolated private func replaceStyledSubtitleRenderer(
         videoSize: CGSize?, externalScript: Data? = nil, generation: Int
     ) {
@@ -2671,7 +2660,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         shared.withLock { $0.videoBufferedTo }
     }
 
-    /// When each step of the current start was reached; nil before `play`.
+    /// When each step of the current start was reached, nil before `play`.
     var startupTimeline: PlaybackStartupTimeline? {
         shared.withLock { $0.startup }
     }
@@ -2741,7 +2730,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         defer {
             PlaybackLifecycleDiagnostics.demuxEnded(lifecycleID)
         }
-        // libavformat's file protocol takes a path; it does not
+        // libavformat's file protocol takes a path and does not
         // percent-decode a URL.
         let openTarget = url.isFileURL ? url.path(percentEncoded: false) : url.absoluteString
         demuxer.startSeconds = shared.withLock { $0.pendingSeekSeconds } ?? 0
@@ -2781,7 +2770,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             if resume == .stop { break }
             if resume == .handled { continue }
             if videoQueue.isFinished {
-                // EOF reached; idle until a seek arrives or we shut down.
+                // Idle at end of file until a seek or shutdown.
                 Thread.sleep(forTimeInterval: 0.1)
                 continue
             }
@@ -2897,7 +2886,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     }
 
     /// The demuxer builds the software decoder but a separate stage
-    /// drives it, so reading and decoding overlap; 4K AV1 needs that.
+    /// drives it, so reading and decoding overlap. 4K AV1 needs that.
     nonisolated private func makeSoftwareDecodeStageIfNeeded() {
         guard demuxer.outputsDecodedVideo, let decoder = demuxer.takeSoftwareVideoDecoder() else { return }
         softwareDecodeStage = SoftwareVideoDecodeStage(
@@ -2924,7 +2913,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
               !demuxer.outputsDecodedVideo,
               let description = demuxer.videoStream?.formatDescription else { return true }
         do {
-            // AV1 may have only Apple's software decoder here; demand
+            // AV1 may have only Apple's software decoder here, so demand
             // hardware only where the silicon has it. Every device decodes
             // H.264 in hardware, and not requiring it lets the simulator's
             // software decoder answer.
@@ -3160,7 +3149,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// switches land without a queue hop.
     nonisolated private struct DemuxLoopProgress {
         var appliedSubtitleStreamIndex: Int32 = -1
-        // Same for audio-only mode; the resume seek restores video.
+        // Same for audio-only mode. The resume seek restores video.
         var appliedVideoOutputSuspended = false
         // Opening at zero needs no seek. Every later request, even to zero,
         // must reposition so the first sample after a flush is a keyframe.
@@ -3199,8 +3188,6 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         applyVideoSuspension(&progress)
     }
 
-    /// Has the container discard video while it is suspended, and read it
-    /// again once it is not.
     nonisolated private func applyVideoSuspension(_ progress: inout DemuxLoopProgress) {
         let desiredVideoSuspended = shared.withLock { $0.videoOutputSuspended }
         guard desiredVideoSuspended != progress.appliedVideoOutputSuspended else { return }
@@ -3236,7 +3223,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             var seekError: Error?
             do { try demuxer.seek(toSeconds: target) } catch { seekError = error }
             if let first = seekError as? DemuxError, first.cause == .delivery {
-                // The transport has already ridden out a network fault;
+                // The transport has already ridden out a network fault, so
                 // one more try covers a server that refused the one
                 // request. A newer seek replaces this one instead.
                 if NetworkRetryPolicy.pause(0.5, unless: {
@@ -3283,7 +3270,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         // pre-seek and must not land in the emptied queues.
         softwareDecodeStage?.reset()
         // Flush again: anything enqueued since the request-time
-        // flush is pre-seek (see the helper).
+        // flush is pre-seek.
         pumpQueue.sync { self.flushRenderersAndQueues() }
         demuxer.setAudioShaping(shared.withLock { $0.audioShaping })
         takeUpLocallyDecodedAudio()
@@ -3295,7 +3282,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     /// Restarts video at the running clock without touching audio. The
     /// container moves back to the keyframe before the clock, so audio and
-    /// subtitles already queued are read again; their floors drop them. A
+    /// subtitles already queued are read again, and their floors drop them. A
     /// viewer seek clears the request, and one arriving meanwhile is applied
     /// on the next pass.
     nonisolated private func applyPendingVideoResume() -> DemuxSeekOutcome {
@@ -3311,7 +3298,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         do {
             try demuxer.seek(toSeconds: max(clock + Self.videoResumeLeadSeconds, 0))
         } catch {
-            // The container cannot reposition on its own; restart both.
+            // The container cannot reposition on its own, so restart both.
             Task { @MainActor in
                 guard !self.shutdownRequested,
                       self.shared.withLock({ $0.videoResumeInProgress }) else { return }
@@ -3327,16 +3314,15 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         softwareDecodeStage?.reset()
         pumpQueue.sync {
             self.flushVideoPath()
-            // Audio alone may have read to the end; video has not.
+            // Audio alone may have read to the end, but video has not.
             self.videoQueue.reset()
         }
         kickPumps()
         return .handled
     }
 
-    /// Reads one packet, or waits on whichever queue the policy says is full.
     /// Media read past the clock, from the demux queue. Nil until the clock
-    /// is running, so a start or a seek keeps today's watermarks until then.
+    /// is running, so a start or a seek keeps the plain watermarks.
     nonisolated private func demuxReadAheadForPolicy() -> Double? {
         guard synchronizer.rate != 0 else { return nil }
         let clock = synchronizer.currentTime().seconds
@@ -3347,7 +3333,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     nonisolated private func readOrWait(deliveryIsCached: Bool) {
         // Streams share one demux cursor, so blocking on full video also
-        // starves audio; the policy handles that. Parked video goes
+        // starves audio, which the policy handles. Parked video goes
         // first: it is older than the next read.
         drainVideoIntake()
         let decodedFrameBytes = softwareDecodeStage?.decodedFrameBytes ?? 0
@@ -3363,7 +3349,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             ($0.playbackRate, $0.endOfFilePendingIntake)
         }
         if endOfFilePending {
-            // Nothing left to read; finish once the intake has drained.
+            // Nothing left to read. Finish once the intake has drained.
             if videoIntake.isEmpty {
                 finishVideoInput()
             } else {
@@ -3441,7 +3427,6 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         )
     }
 
-    /// One av_read_frame worth of work; routes to the queues.
     /// The pool matters: the demux loop is one long-lived work item, so
     /// autoreleased temporaries would otherwise live until close.
     nonisolated private func performDemuxStep() {
@@ -3471,13 +3456,13 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         shared.withLock { $0.endOfFilePendingIntake = false }
         do {
             try videoDecoder?.finish()
-            // Frame threading leaves pictures in libavcodec; drain them
-            // before the queue is marked finished.
+            // Frame threading leaves pictures in libavcodec, which must
+            // drain before the queue is marked finished.
             try softwareDecodeStage?.finish()
         } catch {
             // A dead session at the end costs only its last frames, and the
-            // boundary still fires; rebuilding or descending would be worse.
-            // Anything else is a real decode failure.
+            // boundary still fires, so rebuilding or descending would be
+            // worse. Anything else is a real decode failure.
             if let status = (error as? VideoToolboxDecoder.DecoderError)?.status,
                VideoToolboxDecoder.isSessionFault(status) {
                 recordVideoSessionFault(status, recovery: "decodeSessionIgnored")
@@ -3503,11 +3488,10 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Recreates the decode session this seek is about to feed.
     /// A declined session says nothing about the samples, so it gets one
     /// retry, which often succeeds once the old session is gone. Not via
     /// `absorbVideoSessionFault`: the seek needs the loop running. Ignored
-    /// while video is suspended; the resume seek runs this again.
+    /// while video is suspended, since the resume seek runs this again.
     ///
     /// Returns false when the demux loop must stop.
     nonisolated private func prepareVideoDecoderForSeek() -> Bool {
@@ -3607,15 +3591,14 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Whether the pump may hand parked video to the decoders. Not while a
-    /// seek waits: what is parked is from before it, and decoding it held the
-    /// demux loop in its wait for room for 30–130 ms on the Apple TV before
-    /// it picked the seek up.
+    /// False while a seek waits: what is parked is from before it, and
+    /// decoding it holds the demux loop in its wait for room before it picks
+    /// the seek up.
     nonisolated static func drainsVideoIntake(backlog: Int, hardLimit: Int, seekPending: Bool) -> Bool {
         !seekPending && backlog < hardLimit
     }
 
-    /// Decoded frames plus packets the software stage still owes; every
+    /// Decoded frames plus packets the software stage still owes. Every
     /// video limit is measured against this.
     nonisolated private func decodedVideoBacklog() -> Int {
         videoQueue.count + (softwareDecodeStage?.pendingCount ?? 0)
@@ -3663,7 +3646,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                     // Pre-delay is fine: the delay shifts every stamp alike.
                     audioContinuity.observe(buffer)
                     let output = delay == 0 ? buffer : Self.retimed(buffer, by: delay)
-                    // Drop audio before the seek target; a coarse fragment
+                    // Drop audio before the seek target. A coarse fragment
                     // starts earlier and that part never plays.
                     if let end = Self.presentationEnd(of: output), end <= floor { continue }
                     recordMediaEnd(output)
@@ -3719,7 +3702,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         case .skipped:
             break
         case .endOfFile:
-            // Parked video is the end of the film too; the loop finishes
+            // Parked video is the end of the film too. The loop finishes
             // once it drains.
             guard videoIntake.isEmpty else {
                 shared.withLock { $0.endOfFilePendingIntake = true }
@@ -3741,9 +3724,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Frames from the software decode stage. Unlike `acceptDecodedVideo`,
-    /// never drops on a pending seek (the stage discards pre-seek work on
-    /// reset); dropping here starved stall re-priming.
+    /// Unlike `acceptDecodedVideo`, never drops on a pending seek: the stage
+    /// discards pre-seek work on reset, and dropping here starved stall
+    /// re-priming.
     nonisolated private func acceptSoftwareDecodedVideo(_ buffer: CMSampleBuffer) {
         guard !shared.withLock({ $0.cancelled }), !endsBeforeStart(buffer) else { return }
         finishVideoResumeIfNeeded()
@@ -3755,8 +3738,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// A decoded stream that changes size mid-way (SD to HD, 4:3 to 16:9)
     /// hands frames a new description, and a host lays subtitles out against
     /// `videoSize`. Published as the frame is decoded, a queue's depth ahead
-    /// of the picture. Progressive H.264 reaches the renderer compressed, so
-    /// its size stays the one read at open.
+    /// of the picture. Samples the display layer decodes itself keep the size
+    /// read at open.
     nonisolated private func publishVideoSizeIfChanged(_ buffer: CMSampleBuffer) {
         guard let description = CMSampleBufferGetFormatDescription(buffer) else { return }
         let size = CMVideoFormatDescriptionGetPresentationDimensions(
@@ -3766,7 +3749,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         )
         let changed = shared.withLock { state -> Bool in
             guard state.decodedVideoSize != size else { return false }
-            // The first frame sets the baseline; the open published its size.
+            // The first frame sets the baseline. The open published its size.
             let isFirst = state.decodedVideoSize == nil
             state.decodedVideoSize = size
             return !isFirst
@@ -3858,7 +3841,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     }
 
     /// Handles a lost VideoToolbox session, as opposed to undecodable
-    /// samples. True when handled here; it must not reach the ladder, or a
+    /// samples. True when handled here: it must not reach the ladder, or a
     /// reclaimed session reads as "cannot decode this file".
     nonisolated private func absorbVideoSessionFault(_ error: Error) -> Bool {
         guard let status = (error as? VideoToolboxDecoder.DecoderError)?.status,
@@ -3928,7 +3911,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                 videoOutputSuspended: $0.videoOutputSuspended
             )
         }
-        // In the last second `seek` clamps backwards; losing the final
+        // In the last second `seek` clamps backwards, and losing the final
         // frames costs less than replaying the last second.
         guard resolution == .rebuild, !shutdownRequested, !didFinish,
               duration <= 0 || timePosition < duration - 1 else {
@@ -3958,8 +3941,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         )
         seek(to: position)
         // After the seek, which bumps the generation: a second dead session
-        // before this one decodes `provenFrames` descends the ladder (or
-        // parks video in the background); a later fault or viewer seek earns
+        // before this one decodes `provenFrames` descends the ladder, or
+        // parks video in the background. A later fault or viewer seek earns
         // a rebuild.
         shared.withLock {
             $0.videoSessionRebuiltGeneration = $0.playbackGeneration
@@ -3968,9 +3951,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// A session fault that did not fail playback. Always recorded; reported
-    /// only when it cost a rebuild or parked video, since ignored ones are
-    /// expected noise.
+    /// A session fault that did not fail playback. Always recorded, but
+    /// reported only when it cost a rebuild or parked video, since ignored
+    /// ones are expected noise.
     nonisolated private func recordVideoSessionFault(_ status: OSStatus, recovery: String) {
         let detail = PlaybackFailureDetail(
             stage: .decode,
@@ -3990,7 +3973,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         )
     }
 
-    /// VideoToolbox failures carry an OSStatus worth keeping; every other
+    /// VideoToolbox failures carry an OSStatus worth keeping. Every other
     /// decoder error reports its domain and case index only.
     nonisolated private static func decodeFailureDetail(_ error: Error) -> PlaybackFailureDetail {
         if let failure = error as? VideoToolboxDecoder.DecoderError {
@@ -4032,8 +4015,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             max(videoHardLimit - 1, 1)
         )
         let minimumAudioReserve = 1.25 * playbackRate
-        // Audio ahead of the target, in the renderer or the queue; the pump
-        // may already have moved some. Audio before the target counts for
+        // Audio ahead of the target, in the renderer or the queue, since the
+        // pump may already have moved some. Audio before the target counts for
         // nothing, or a coarse fragment would prime on it.
         let audioAhead = { () -> Double in
             let delivered = self.shared.withLock { state in
@@ -4077,7 +4060,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
         recordVideoBacklog(hardLimit: videoHardLimit)
         // After any scheduled pumps, so the first enqueued video PTS can
-        // anchor the clock; otherwise the target is the fallback.
+        // anchor the clock. Otherwise the target is the fallback.
         pumpQueue.async { [weak self] in
             guard let self else { return }
             let isCurrentGeneration = self.shared.withLock {
@@ -4103,11 +4086,10 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Hands the demuxer the tracks to decode here, and keeps only those it
-    /// could open a decoder for. The pump drops compressed packets of a track
-    /// in the set, so one left there undecoded would play nothing at all and
-    /// report nothing. Left compressed, a renderer that faults on it again is
-    /// the host's to answer.
+    /// Keeps only the tracks the demuxer could open a decoder for. The pump
+    /// drops compressed packets of a track in the set, so one left there
+    /// undecoded would play nothing and report nothing. Left compressed, a
+    /// renderer that faults on it again is the host's to answer.
     nonisolated private func takeUpLocallyDecodedAudio() {
         let wanted = shared.withLock { $0.locallyDecodedAudio }
         demuxer.setLocallyDecodedAudio(wanted)
@@ -4313,7 +4295,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     }
 
     /// Apple's post-flush keyframe rule. Only the first sample after a flush
-    /// is checked; a drop leaves the counter at zero so the next is too.
+    /// is checked, and a drop leaves the counter at zero so the next is too.
     nonisolated private func admitsAsRendererStart(_ buffer: CMSampleBuffer) -> Bool {
         let (samples, dropped) = shared.withLock {
             ($0.videoSamplesSinceFlush, $0.videoStartPointDropsSinceFlush)
@@ -4390,7 +4372,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         guard time.isNumeric else { return buffer }
         let showing: (textCues: [SubtitleTextCue], images: [SubtitleImage])
         if let styled {
-            // libass draws text and all; its own offset applies. A small
+            // libass draws text and all, and its own offset applies. A small
             // window does not need every animation step, and a render
             // costs milliseconds.
             let milliseconds = Int64(time.seconds * 1000)
@@ -4517,17 +4499,17 @@ nonisolated struct SubtitleBurnIn {
     var styledImages: [SubtitleImage] = []
 }
 
-/// Why an audio renderer is being replaced; the cases differ only in
+/// Why an audio renderer is being replaced. The cases differ only in
 /// whether playback resumes.
 nonisolated enum AudioRendererReplacement: Equatable {
     /// Media services restarted. Apple requires waiting for an explicit
     /// user action before resuming, so this stays paused.
     case mediaServicesReset
-    /// The renderer reported terminal `.failed`; playback resumes on its own
+    /// The renderer reported terminal `.failed`. Playback resumes on its own
     /// once the replacement is fed.
     case rendererFailed
     /// The renderer stopped taking audio while its status stayed
-    /// `rendering`; playback resumes on its own, as after a failure.
+    /// `rendering`. Playback resumes on its own, as after a failure.
     case rendererJammed
 
     var staysPaused: Bool {
@@ -4585,11 +4567,11 @@ nonisolated private final class SharedState: @unchecked Sendable {
         var selectedAudioStreamIndex: Int32 = -1
         var selectedAudio: SelectedAudio?
         /// Streams the demuxer decodes because a renderer jammed on them
-        /// compressed; taken up at the next seek.
+        /// compressed, taken up at the next seek.
         var locallyDecodedAudio: Set<Int32> = []
         var initialAudioOrdinal: Int?
-        /// -1 = not yet set (the demux loop applies the initial choice on
-        /// open); 0 = subtitles off.
+        /// -1 until the demux loop applies the initial choice on open. 0 is
+        /// subtitles off.
         var selectedSubtitleOrdinal = -1
         var selectedSubtitleStreamIndex: Int32 = -1
         var initialSubtitleOrdinal: Int?
@@ -4598,10 +4580,10 @@ nonisolated private final class SharedState: @unchecked Sendable {
         var embeddedSubtitleStreamIndices: [Int32] = []
         var externalSubtitles: [ExternalSubtitleTrack] = []
         /// libass for the selected embedded ASS track. Nil when subtitles are
-        /// off, the track is not ASS, or libass would not start; the cue
+        /// off, the track is not ASS, or libass would not start, and the cue
         /// parser covers those.
         var styledSubtitleRenderer: StyledSubtitleRenderer?
-        /// Bumped by every selection and by shutdown; a renderer started for
+        /// Bumped by every selection and by shutdown. A renderer started for
         /// an older one is dropped instead of installed.
         var styledSubtitleGeneration = 0
         var subtitleOffsetMilliseconds: Int64 = 0
@@ -4634,16 +4616,17 @@ nonisolated private final class SharedState: @unchecked Sendable {
         /// The host is in the background, where the system may take the
         /// decode session at any time and refuse a new one.
         var hostInBackground = false
-        /// Whether the stream got a playback cache; decides the demux cushion.
+        /// Whether the stream got a playback cache, which decides the demux
+        /// cushion.
         var deliveryIsCached = true
-        /// Furthest presentation end across audio and video; the EOF
+        /// Furthest presentation end across audio and video: the EOF
         /// boundary, even without a container duration.
         var mediaEndSeconds: Double = 0
         var audioDelaySeconds: Double = 0
         /// Set while Picture in Picture wants subtitles drawn into frames.
         var pictureInPictureSubtitleStyle: BurnedInSubtitleStyle?
         var audioShaping = AudioShaping.off
-        /// Media seconds per wall-clock second; scales demux watermarks.
+        /// Media seconds per wall-clock second, which scales demux watermarks.
         var playbackRate: Double = 1
         /// First sample actually accepted by the renderer after attach/flush.
         var firstEnqueuedVideoPTS: CMTime?
@@ -4652,7 +4635,7 @@ nonisolated private final class SharedState: @unchecked Sendable {
         /// one in-place retry.
         var videoSamplesSinceFlush = 0
         /// Samples refused as a flushed renderer's first: since the flush,
-        /// and for the whole attempt (reported; a climbing count means a race).
+        /// and for the whole attempt. A climbing count means a race.
         var videoStartPointDropsSinceFlush = 0
         var videoStartPointDrops = 0
         /// Presentation stamp of the last sample a renderer refused, in
@@ -4674,7 +4657,7 @@ nonisolated private final class SharedState: @unchecked Sendable {
         var videoQueueHardLimit = 0
         /// Peak video backlog under that bound, for the engine's lifetime.
         var maximumVideoBacklog = 0
-        /// EOF read while the intake still held video; the loop finishes the
+        /// EOF read while the intake still held video. The loop finishes the
         /// queues once it drains.
         var endOfFilePendingIntake = false
         /// Where playback last started. Earlier audio and video are never

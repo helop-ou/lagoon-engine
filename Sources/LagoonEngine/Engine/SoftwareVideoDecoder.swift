@@ -7,17 +7,15 @@ import Libavcodec
 import Libavutil
 import LagoonPixelOps
 
-/// libavcodec decode for codecs VideoToolbox does not offer here (VC-1/WMV3,
-/// MPEG-4 Part 2, MPEG-2, VP9, AV1 without hardware, interlaced or 10-bit
-/// H.264).
-/// Frames become Core Video buffers; AVFoundation still owns presentation.
+/// libavcodec decode for what VideoToolbox does not take here. Frames become
+/// Core Video buffers, and AVFoundation still owns presentation.
 ///
 /// Output is narrow on purpose: 8-bit becomes NV12, 10-bit becomes P010.
 /// Anything else fails rather than show wrong colour.
 nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
-    /// Output modes. "Source" keeps the decoded colour; "SDR" converts to
-    /// BT.709. Lossless modes use Apple's tiled lossless formats; direct and
-    /// linear modes use ordinary bi-planar buffers.
+    /// "Source" keeps the decoded colour and "SDR" converts to BT.709.
+    /// Lossless modes use Apple's tiled lossless formats, direct and linear
+    /// modes ordinary bi-planar buffers.
     enum OutputMode: String, CaseIterable, Sendable {
         case directSource = "direct-source"
         case losslessSource = "lossless-source"
@@ -122,15 +120,14 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
     private let codecContext: UnsafeMutablePointer<AVCodecContext>
     private let frame: UnsafeMutablePointer<AVFrame>
     private let timeBase: AVRational
-    // Sized to the picture, and rebuilt together when the stream changes
-    // size mid-way; see `reconfigureOutput(width:height:)`. Decode queue
-    // only, and swapped only once GPU output has drained.
+    // Sized to the picture and rebuilt together when the stream changes size
+    // mid-way. Decode queue only, and swapped only once GPU output has drained.
     private var width: Int
     private var height: Int
     private let outputBitDepth: Int
     private var pixelBufferPool: CVPixelBufferPool
     /// Non-nil when output goes through a pixel transfer (lossless or SDR).
-    /// Probed at open; if the device refuses, output stays linear.
+    /// Probed at open: if the device refuses, output stays linear.
     private var transferSession: VTPixelTransferSession?
     private var transferOutputPool: CVPixelBufferPool?
     private var gpuConverter: MetalFrameConverter?
@@ -147,9 +144,8 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
     private let sourcePixelFormat: AVPixelFormat
     private let sourcePeakNits: Float
     /// dav1d hands over AV1 film grain instead of applying it, and the GPU
-    /// stage adds it; see `AV1FilmGrain`.
+    /// stage adds it.
     let exportsFilmGrain: Bool
-    /// Frames whose grain the GPU stage added.
     private(set) var gpuGrainedFrames = 0
 
     /// Receives ready frames: synchronously from `decode` on the CPU paths,
@@ -157,7 +153,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
     typealias Delivery = @Sendable (CMSampleBuffer) -> Void
 
     /// GPU delivery. Decode submits and moves on, so dav1d and the GPU
-    /// overlap; the sequencer caps frames in flight.
+    /// overlap. The sequencer caps frames in flight.
     private let deliveryQueue = DispatchQueue(label: "ee.helop.lagoon.gpuoutput", qos: .userInitiated)
     private let sequencer = GPUDeliverySequencer(capacity: 3)
     private let failureLock = NSLock()
@@ -188,13 +184,13 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
     let codecName: String
     let codecLongName: String
     let lowDelayEnabled: Bool
-    /// dav1d's configured max frame delay; zero is dav1d's default.
+    /// dav1d's configured max frame delay. Zero is dav1d's default.
     let maxFrameDelay: Int64?
     /// Frames libavcodec reports buffering after the decoder is open.
     let decoderDelay: Int32
     var gridDescription: String? { timeline?.gridDescription }
 
-    /// libavcodec thread count after opening; zero means automatic.
+    /// libavcodec thread count after opening. Zero means automatic.
     let resolvedThreadCount: Int32
 
     /// Where the software path's time goes, since the last seek (the same
@@ -208,7 +204,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         var packets = 0
         var decodeSeconds = 0.0
         var conversionSeconds = 0.0
-        /// Of the conversion, getting the surface (~0.06 ms on Apple TV).
+        /// Of the conversion, getting the surface.
         var surfaceSeconds = 0.0
         var elapsedSeconds = 0.0
         /// Frames per second over the last completed rolling window.
@@ -228,7 +224,6 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
             frames > 0 ? decodeSeconds / Double(frames) * 1_000 : 0
         }
 
-        /// What one frame costs to convert, in milliseconds.
         var conversionMilliseconds: Double {
             frames > 0 ? conversionSeconds / Double(frames) * 1_000 : 0
         }
@@ -253,7 +248,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
             elapsedSeconds > 0 ? conversionSeconds / elapsedSeconds : 0
         }
 
-        /// Share of a frame period used; above 1.0 cannot keep up.
+        /// Share of a frame period used. Above 1.0 cannot keep up.
         func decodeBudgetUsed(frameRate: Double) -> Double {
             guard frameRate > 0, frameMilliseconds > 0 else { return 0 }
             return frameMilliseconds / (1_000 / frameRate)
@@ -283,7 +278,6 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
     /// and every output buffer is allocated at it.
     static let maximumPictureSide = 8_192
 
-    /// Positive, even, and within `maximumPictureSide`.
     static func isOutputSize(width: Int, height: Int) -> Bool {
         (1...maximumPictureSide).contains(width) && (1...maximumPictureSide).contains(height)
             && width.isMultiple(of: 2) && height.isMultiple(of: 2)
@@ -373,8 +367,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         let requestedThreadCount = SoftwareDecodeThreadPolicy.resolvedThreadCount()
         context.pointee.thread_count = requestedThreadCount
         if codecID == AV_CODEC_ID_AV1 {
-            // See `SoftwareDecodeThreadPolicy`. Must be set on the private
-            // options before avcodec_open2.
+            // Must be set on the private options before avcodec_open2.
             let requestedDelay = SoftwareDecodeThreadPolicy.resolvedMaxFrameDelay(
                 threadCount: requestedThreadCount
             )
@@ -386,7 +379,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
             }
         }
         // The transfer function is what switches tvOS to HDR. Primaries and
-        // matrix stay; static metadata goes with the transfer.
+        // matrix stay. Static metadata goes with the transfer.
         let properties = ColorProperties(
             primaries: SampleBufferFactory.colorPrimaries(codecpar.pointee.color_primaries),
             transfer: SampleBufferFactory.transferFunction(codecpar.pointee.color_trc),
@@ -398,7 +391,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         )
         let aspect = SampleBufferFactory.pixelAspectRatio(codecpar.pointee.sample_aspect_ratio)
 
-        // tvOS tone-maps HDR by default (measured); iOS keeps source colour.
+        // tvOS tone-maps HDR by default (measured), iOS keeps source colour.
         #if os(tvOS)
         let toneMapHDRByDefault = properties.isHDR
         #else
@@ -594,8 +587,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         try receiveFrames(deliver: deliver)
     }
 
-    /// Packets dropped as damage in a stream that otherwise decodes; see
-    /// `PlaybackCorruptFramePolicy`.
+    /// Packets dropped as damage in a stream that otherwise decodes.
     var corruptPacketCount: Int {
         corruptPacketLock.withLock { corruptPackets.dropped }
     }
@@ -609,7 +601,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         return corruptPacketLock.withLock { corruptPackets.absorbsDamagedFrame() }
     }
 
-    /// `AVERROR_INVALIDDATA`, `-MKTAG('I','N','D','A')`; a macro Swift
+    /// `AVERROR_INVALIDDATA`, `-MKTAG('I','N','D','A')`, a macro Swift
     /// cannot import.
     static let avErrorInvalidData: Int32 = -1_094_995_529
 
@@ -640,7 +632,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         func append(_ frame: CMSampleBuffer) { lock.withLock { storage.append(frame) } }
     }
 
-    /// GPU frames not yet delivered; counted as video already read.
+    /// GPU frames not yet delivered, counted as video already read.
     var pendingOutputCount: Int {
         sequencer.pendingCount
     }
@@ -840,7 +832,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
             throw DecoderError.unsupportedPixelFormat(name)
         }
 
-        // Deinterlace 8-bit only; 10-bit interlaced is untested.
+        // Deinterlace 8-bit only: 10-bit interlaced is untested.
         if isSupported8Bit, frame.pointee.flags & Self.interlacedFrameFlag != 0 {
             deinterlaceInPlace(decodedFormat: decodedFormat)
         }
@@ -881,7 +873,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         let conversionStarted = Self.now()
         let conversionEnded: Double
         do {
-            // Unlock before VideoToolbox reads it; a held lock forces a sync.
+            // Unlock before VideoToolbox reads it: a held lock forces a sync.
             defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
             guard let sourceY = planePointer(0),
                   let destinationY = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0)?.assumingMemoryBound(to: UInt8.self),
@@ -1070,8 +1062,8 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         let sequence = sequencer.reserve()
         let submitted = Self.now()
         // Handed off, not shared: the completion thread frees `heldFrame`
-        // once the kernel has read it; the delivery queue reads the surface
-        // only after the GPU has written it.
+        // once the kernel has read it, and the delivery queue reads the
+        // surface only after the GPU has written it.
         nonisolated(unsafe) let heldFrame = held
         nonisolated(unsafe) let destination = pixelBuffer
         let source = converter.configuration.source
@@ -1093,7 +1085,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
                 av_frame_free(&pointer)
                 detailedTimings.record(.gpuConversion, from: submitted, to: Self.now())
                 deliveryQueue.async { [self] in
-                    // Held until earlier frames are delivered; explicit capture.
+                    // Held until earlier frames are delivered.
                     sequencer.complete(sequence) { [self] in
                         switch result {
                         case .success:
@@ -1135,10 +1127,9 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         let formatDescription: CMVideoFormatDescription
     }
 
-    /// Builds the sized output: GPU first; if Metal cannot serve the stream,
-    /// the transfer equivalent; if that is refused, linear. Each mode gets
-    /// its own pool and one probe. An explicit mode fails rather than
-    /// measure another path. See playback.md for what the matrix isolates.
+    /// GPU first, then the transfer equivalent if Metal cannot serve the
+    /// stream, then linear if that is refused. Each mode gets its own pool
+    /// and one probe. An explicit mode fails rather than measure another path.
     private static func makeSizedOutput(
         width: Int,
         height: Int,
@@ -1320,7 +1311,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
 
     /// Follows a stream that changes size mid-way, as broadcast MPEG-2 and
     /// H.264 do between SD and HD: rebuilds everything sized to the picture,
-    /// in the mode chosen at open. A new size used to be a verdict.
+    /// in the mode chosen at open.
     ///
     /// GPU frames still in flight were written for the old size and carry
     /// the old description, so they drain first.
@@ -1353,10 +1344,6 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         formatDescription = sized.formatDescription
     }
 
-    /// The Metal stage for 10-bit planar 4:2:0 (PQ BT.2020 when tone-mapping),
-    /// or nil to fall back. Linear P010 unless
-    /// `-debug.softwareDecodeGPULossless YES`.
-    /// The planes of a pixel format the GPU stage converts, or nil.
     /// Only AV1 whose frames take the GPU stage: there the grain costs a
     /// little GPU time instead of a tenth of the decode. Anything else, or a
     /// format not known before open, keeps dav1d applying it, since grain
@@ -1396,6 +1383,8 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         }
     }
 
+    /// Linear P010 unless `-debug.softwareDecodeGPULossless YES`, or nil to
+    /// fall back.
     private static func makeGPUOutput(
         mode: OutputMode,
         sourcePeakNits: Float,
@@ -1531,10 +1520,9 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
     private static let interlacedFrameFlag: Int32 = 1 << 3
     private static let topFieldFirstFlag: Int32 = 1 << 4
 
-    /// Deinterlaces the decoded frame in place. The hardware path has no
-    /// deinterlacer, so interlaced HEVC is not deinterlaced here.
-    ///
-    /// Made writable first: the frame may be a reference for later pictures.
+    /// The hardware path has no deinterlacer, so interlaced HEVC is not
+    /// deinterlaced. Made writable first: the frame may be a reference for
+    /// later pictures.
     private func deinterlaceInPlace(decodedFormat: AVPixelFormat) {
         guard av_frame_make_writable(frame) >= 0 else { return }
         let topFieldFirst = frame.pointee.flags & Self.topFieldFirstFlag != 0
@@ -1615,8 +1603,8 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
     }
 
     /// Splits a plane's rows across cores for the single-threaded NEON
-    /// primitives. Saves 0.5 of 4.8 ms (bandwidth-bound); fewer chunks than
-    /// cores, since these threads compete with dav1d's.
+    /// primitives. The copy is bandwidth-bound, so fewer chunks than cores:
+    /// these threads compete with dav1d's.
     private static let conversionChunks: Int = {
         let override = SoftwareDecodeThreadPolicy.commandLineInteger(
             forKey: "debug.softwareDecodeConvertChunks"
@@ -1910,7 +1898,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         } else {
             CVBufferRemoveAttachment(pixelBuffer, kCVImageBufferChromaLocationTopFieldKey)
         }
-        // HDR10 static metadata; without it the display tone-maps from its
+        // HDR10 static metadata: without it the display tone-maps from its
         // own defaults. These CVBuffer keys match the CMFormatDescription
         // ones, so they reach both the description and every frame.
         if let masteringDisplay = properties.masteringDisplay {
@@ -1946,7 +1934,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         }
         if properties.transfer == kCVImageBufferTransferFunction_ITU_R_709_2 {
             // VT may propagate an ICC profile or gamma that conflicts with
-            // BT.709; remove them.
+            // BT.709.
             CVBufferRemoveAttachment(pixelBuffer, kCVImageBufferICCProfileKey)
             CVBufferRemoveAttachment(pixelBuffer, kCVImageBufferGammaLevelKey)
         }

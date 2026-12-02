@@ -1,18 +1,15 @@
 import Foundation
 import os
 
-/// Proactive cache fill, which the engine runs for itself.
-///
-/// Starts once the first cushion is presented and fetches one request at a
-/// time. `PlaybackFillPolicy` sizes each request to the link, paces it from
-/// the cached media ahead of the playhead, backs off after a failed fetch,
-/// and yields the link after a stall. Foreground playback always has priority, not by URLSession hints.
+/// Proactive cache fill, one request at a time once the first cushion is
+/// presented. `PlaybackFillPolicy` sizes and paces each request and yields
+/// the link after a stall: foreground playback has priority by policy, not
+/// by URLSession hints.
 extension SampleBufferPlayerEngine {
     func publishBufferState(_ metrics: PlaybackCacheMetrics?) {
         bufferState = metrics?.bufferState ?? .empty
     }
 
-    /// Starts, or restarts, the fill loop for the session prepared earlier.
     /// Not while a successor is warming: one proactive download at a time.
     func startBufferFill() {
         bufferFillTask?.cancel()

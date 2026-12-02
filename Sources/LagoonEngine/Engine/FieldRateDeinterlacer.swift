@@ -6,16 +6,12 @@ import Metal
 /// Deinterlaces at field rate on the GPU: every interlaced frame becomes two
 /// progressive pictures, one per field, half a frame apart.
 ///
-/// The spatial `Deinterlacer` keeps one picture per frame, so 50i plays at
-/// 25 fps and motion loses half its moments. This shows each field, and
-/// predicts the missing rows from the fields either side (see
-/// `FieldDeinterlace.metal`), so it needs the next frame before it can show
-/// the current one: one frame of delay.
+/// The spatial `Deinterlacer` plays 50i at 25 fps. This shows each field and
+/// predicts its missing rows from the fields either side, so it holds one
+/// frame of delay.
 ///
-/// Outputs are `AVFrame`s in the source's planar format over GPU-written
-/// memory, so whatever the decoder does with a decoded frame next (the copy
-/// into a pixel buffer, the 10-bit GPU stage, tone mapping) applies to them
-/// unchanged. Runs on the decoder's queue.
+/// Outputs are `AVFrame`s in the source's planar format, so the decoder's
+/// later stages apply to them unchanged. Runs on the decoder's queue.
 nonisolated final class FieldRateDeinterlacer: @unchecked Sendable {
     /// Mirrors `LagoonFieldParameters` in the shader, field for field.
     struct Parameters {
@@ -34,7 +30,6 @@ nonisolated final class FieldRateDeinterlacer: @unchecked Sendable {
         let timing: CMSampleTimingInfo
     }
 
-    /// The planar formats taken: 8-bit and 10-bit 4:2:0.
     static func supports(_ format: AVPixelFormat) -> Bool {
         format == AV_PIX_FMT_YUV420P || format == AV_PIX_FMT_YUVJ420P || format == AV_PIX_FMT_YUV420P10LE
     }

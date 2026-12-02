@@ -4,11 +4,10 @@ using namespace metal;
 // Blends one premultiplied BGRA subtitle piece into a decoded 4:2:0 frame in
 // place, for Picture in Picture, where the host's overlay is not shown.
 //
-// One thread handles one 2x2 luma block under the piece, which is one chroma
-// sample. Blending is in code values, as a burn-in does. The piece's colour
-// is taken to the frame's encoding first: gamma-encoded as it is for SDR,
-// and for PQ and HLG linearised, moved to BT.2020 and scaled so white lands
-// at `whiteNits`, never at the frame's peak.
+// Blending is in code values, as a burn-in does. The piece's colour is taken
+// to the frame's encoding first: gamma-encoded as it is for SDR, and for PQ
+// and HLG linearised, moved to BT.2020 and scaled so white lands at
+// `whiteNits`, never at the frame's peak.
 //
 // Layout must match `SubtitleFrameCompositor.Parameters` field for field.
 struct LagoonSubtitleBlendParameters {

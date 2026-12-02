@@ -3,14 +3,14 @@ import Foundation
 
 /// How libavcodec is configured for software video decode.
 ///
-/// Threads = active processors (five on Apple TV). dav1d auto and six were no
-/// better; eight improved median latency but worsened tail latency and drops.
+/// Threads = active processors (five on Apple TV). dav1d auto, six and eight
+/// did no better.
 ///
 /// dav1d's default frame delay is only `ceil(sqrt(threads))`, three pictures
-/// at five threads. Matching it to the thread count cut 4K 10-bit decode time
-/// by ~25-30%, worth two extra frames of latency.
+/// at five threads. Matching it to the thread count decodes 4K 10-bit much
+/// faster, worth two extra frames of latency.
 nonisolated enum SoftwareDecodeThreadPolicy {
-    /// Threads for libavcodec. Explicit so the HUD can report it; a launch
+    /// Threads for libavcodec. Explicit so the HUD can report it. A launch
     /// argument can select zero (dav1d auto), which still reads as zero after
     /// `avcodec_open2`.
     static func resolvedThreadCount(
@@ -35,7 +35,7 @@ nonisolated enum SoftwareDecodeThreadPolicy {
         threadCount: Int32
     ) -> Int64 {
         if let explicit {
-            // dav1d clamps to its worker count; with thread_count=0 its hard
+            // dav1d clamps to its worker count. With thread_count=0 its hard
             // ceiling is 256.
             let upperBound = threadCount > 0 ? Int(threadCount) : 256
             return Int64(min(max(explicit, 0), upperBound))

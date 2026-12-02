@@ -21,9 +21,8 @@ nonisolated final class AudioDecoder {
     private var resamplerInputFormat = AV_SAMPLE_FMT_NONE
     private var resamplerInputRate: Int32 = 0
     private var resamplerInputLayout = AVChannelLayout()
-    /// The declared layout `formatDescription` promises, or the channel
-    /// limit's; every rebuild resamples to it, never to what the decoder
-    /// reports now.
+    /// The layout `formatDescription` promises. Every rebuild resamples to
+    /// it, never to what the decoder reports now.
     private var outputLayout = AVChannelLayout()
     private let shaping: AudioShaping
     private var shaper: AudioShaper?
@@ -32,7 +31,7 @@ nonisolated final class AudioDecoder {
     /// format never changes mid-stream.
     let formatDescription: CMFormatDescription
 
-    // TrueHD emits 40-sample frames; coalesce into ~2048-sample buffers.
+    // TrueHD emits 40-sample frames, coalesced into 2048-sample buffers.
     // swresample writes straight into this reused buffer, so a tiny frame
     // costs no allocation.
     private var pendingSamples = NSMutableData()
@@ -109,11 +108,10 @@ nonisolated final class AudioDecoder {
         ) ?? NSMutableData()
     }
 
-    /// What the decoder is opened with. AC-3 and E-AC-3 carry gain words
-    /// that compress the programme, and libavcodec applies them unless told
-    /// not to. Apple's decoder, which plays the same track passed through,
-    /// ignores them, so decoding here must not make a track quieter and
-    /// flatter than it is there. Night mode is the one place that compresses.
+    /// AC-3 and E-AC-3 carry gain words that compress the programme, and
+    /// libavcodec applies them unless told not to. Apple's decoder ignores
+    /// them on passthrough, so this must too. Night mode is the one place
+    /// that compresses.
     static func openOptions(for codec: AVCodecID) -> [String: String] {
         switch codec {
         case AV_CODEC_ID_AC3, AV_CODEC_ID_EAC3: ["drc_scale": "0"]
@@ -166,9 +164,8 @@ nonisolated final class AudioDecoder {
         return buffers
     }
 
-    /// A decoded frame from elsewhere, as `decode` would pass one on. Tests
-    /// feed synthetic frames here: libavcodec here has no encoders to make a
-    /// stream that changes shape.
+    /// For tests, which feed synthetic frames: this libavcodec build has no
+    /// encoders to make a stream that changes shape.
     func append(decodedFrame: UnsafeMutablePointer<AVFrame>) -> [CMSampleBuffer] {
         var buffers: [CMSampleBuffer] = []
         accumulate(decodedFrame, into: &buffers)
@@ -201,8 +198,6 @@ nonisolated final class AudioDecoder {
         }
     }
 
-    /// Converts directly into the coalescing buffer, rebuilding the resampler
-    /// whenever the input's format, rate or layout moves.
     private func appendConverted(_ frame: UnsafeMutablePointer<AVFrame>) -> Int? {
         let inputFormat = AVSampleFormat(rawValue: frame.pointee.format)
         let inputRate = frame.pointee.sample_rate
@@ -282,9 +277,9 @@ nonisolated final class AudioDecoder {
         buffers.append(buffer)
     }
 
-    /// Copies the LPCM into a CoreMedia-owned block. A zero-copy handoff via
-    /// CMBlockBufferCustomBlockSource leaked the whole stream (~2.3 MB/s on
-    /// TrueHD 7.1) until jetsam killed the app. The copy costs ~0.03% of a core.
+    /// Copies into a CoreMedia-owned block: a zero-copy handoff via
+    /// CMBlockBufferCustomBlockSource leaked the whole stream until jetsam
+    /// killed the app. The copy costs 0.03% of a core.
     private func makeSampleBuffer(data: NSMutableData, samples: Int, startSeconds: Double?) -> CMSampleBuffer? {
         var blockBuffer: CMBlockBuffer?
         guard CMBlockBufferCreateWithMemoryBlock(
@@ -305,8 +300,8 @@ nonisolated final class AudioDecoder {
             dataLength: data.length
         ) == noErr else { return nil }
 
-        // Timescale is the sample rate so buffers are exactly adjacent;
-        // 90 kHz rounding is audible as clicks.
+        // Timescale is the sample rate so buffers are exactly adjacent. 90 kHz
+        // rounding is audible as clicks.
         var timing = CMSampleTimingInfo(
             duration: CMTime(value: 1, timescale: sampleRate),
             presentationTimeStamp: startSeconds.map {

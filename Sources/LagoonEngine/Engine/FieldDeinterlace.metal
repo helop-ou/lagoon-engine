@@ -1,18 +1,16 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// One field of an interlaced frame as a whole progressive picture, for
-// output at field rate: two pictures per frame, so motion keeps all fifty
-// (or sixty) of its moments a second.
+// One field of an interlaced frame as a whole progressive picture, two per
+// frame.
 //
-// Rows of the field being shown are copied. Each missing row is predicted
-// spatially, along the edge direction that fits best, and that prediction is
-// held inside the range the same row takes in the neighbouring fields of the
-// other parity. Where those agree, nothing moved and the true row comes back;
-// where they differ, the spatial guess stands. The approach is yadif's.
+// Each missing row is predicted spatially along the best-fitting edge, then
+// held inside the range that row takes in the neighbouring fields of the
+// other parity. Where those agree, nothing moved and the true row comes back.
+// The approach is yadif's.
 //
-// One thread per sample of one plane. Planes are packed: `stride` elements a
-// row, at `offset` in each buffer, the same in all three frames.
+// Planes are packed: `stride` elements a row, at `offset` in each buffer, the
+// same in all three frames.
 //
 // Layout must match `FieldRateDeinterlacer.Parameters` field for field.
 struct LagoonFieldParameters {

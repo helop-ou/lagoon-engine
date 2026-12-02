@@ -18,9 +18,9 @@ import Libavutil
 ///   synthesized profile 5 record, or it shows as raw IPTPQc2, green and
 ///   purple.
 /// - Profile 8 with a base layer compatibility id other than 1, 2 or 4 is
-///   outside Dolby's spec, and VideoToolbox refuses a session for it (-12909
-///   for id 6 on an Apple TV 4K with tvOS 27). It is signalled with the id
-///   its base layer's transfer function names: 1 over PQ, 4 over HLG. Over
+///   outside Dolby's spec, and VideoToolbox refuses a session for it
+///   (-12909). It is signalled with the id its base layer's transfer
+///   function names: 1 over PQ, 4 over HLG. Over
 ///   anything else the record is dropped, as for 8.2. Such a stream is often
 ///   a profile 7 disc without its enhancement layer, so the first RPU is
 ///   read too: metadata still written for a full enhancement layer is

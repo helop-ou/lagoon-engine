@@ -32,10 +32,9 @@ nonisolated enum DemuxBackpressurePolicy {
     private static let audioSafetySeconds = 1.25
 
     // Without a cache the demux queues are the whole cushion, so they grow.
-    // **Only audio grows.** A 4K 10-bit decoded frame is 24.9 MB; compressed
-    // audio is ~80 KB/s, so doubling it costs ~1.5 MB (~26 MB worst case,
-    // 8-channel float LPCM). Audio also has no cushion of its own, while the
-    // video renderer coasts on frames it holds.
+    // Only audio grows: doubling it costs about 1.5 MB (26 MB for 8-channel
+    // float), against 24.9 MB for one 4K 10-bit frame. Audio also has no
+    // cushion of its own, while the video renderer coasts on frames it holds.
     private static let uncachedAudioHighWater = 360
     private static let uncachedAudioLowWater = 288
     private static let uncachedAudioHardWater = 540
@@ -45,18 +44,16 @@ nonisolated enum DemuxBackpressurePolicy {
     /// Bounds on compressed video parked past the decoded limit while the
     /// loop reads on for audio. Each must hold a whole fragment, since the
     /// audio sits behind the video: 600 units is 25 s at 24 fps or 10 s at
-    /// 60 fps; 128 MB is 10 s at 100 Mbps. The read-ahead starts as soon as
-    /// the decoded queue is full (waiting for low lead starved a 4K remux);
-    /// the audio high water bounds it.
+    /// 60 fps, and 128 MB is 10 s at 100 Mbps. Read-ahead starts as soon as
+    /// the decoded queue is full, because waiting for low lead starved a 4K
+    /// remux.
     static let videoIntakeHardLimit = 600
     static let videoIntakeByteBudget = 128 * 1_048_576
 
     /// Without a cache the queues read on to this much media ahead of the
-    /// clock, at normal speed, past the watermarks above. A 24 fps transcode
-    /// stopped 7 to 10 s ahead on the compressed video high water, so one slow
-    /// segment response stalled it. The hard limits and the byte budget still
-    /// hold: a 4K remux reaches the intake's 128 MB first, about 13 s at
-    /// 80 Mbps.
+    /// clock, at normal speed, past the watermarks, so one slow segment
+    /// response cannot stall playback. The hard limits and the byte budget
+    /// still hold: a 4K remux at 80 Mbps stops near 13 s on the intake.
     static let uncachedReadAheadSeconds: Double = 30
     /// Intake units without a cache: 30 s at 60 fps. The byte budget still
     /// bounds the memory.
@@ -64,14 +61,11 @@ nonisolated enum DemuxBackpressurePolicy {
     /// Audio held while reading to the target, by bytes rather than buffers:
     /// a buffer is 21 ms to 128 ms depending on the path, so 540 of them
     /// stopped a transcode at 16 s. The budget is what 540 buffers cost at
-    /// worst (2048 samples of 8-channel float each), so no ceiling rises.
+    /// worst (2048 samples of 8-channel float each).
     static let uncachedAudioByteBudget = 540 * 2_048 * 8 * 4
     /// And a count no stream should need, so buffer overhead stays bounded.
     static let uncachedAudioCountCeiling = 4_000
 
-    /// Whether an uncached stream reads on past the watermarks: short of its
-    /// target, with audio under its hard water and the intake under its
-    /// bounds.
     static func readsOnToTarget(
         readAheadSeconds: Double?,
         playbackRate: Double,
@@ -88,8 +82,7 @@ nonisolated enum DemuxBackpressurePolicy {
         return videoIntakeCount < uncachedVideoIntakeHardLimit && videoIntakeBytes < videoIntakeByteBudget
     }
 
-    /// Which limit a wait decision stopped on; nil for a read. Mirrors the
-    /// branches of `decision`, which it is only ever called after.
+    /// Mirrors the branches of `decision`, and is only called after it.
     static func limit(
         for decision: DemuxBackpressureDecision,
         audioCount: Int,
@@ -124,12 +117,11 @@ nonisolated enum DemuxBackpressurePolicy {
         deliveryIsCached ? audioHighWater : uncachedAudioHighWater
     }
 
-    /// Byte ceiling for the software-decoded queue, which is also bounded by
-    /// count. 42 frames is 250 MB at 1080p 10-bit but 1.05 GB at 4K, in a
-    /// process jetsam has killed at 2.1 GB. Twelve 4K P010 frames, about
-    /// 300 MB: dav1d decodes a 4K frame in a tenth of its period, so a deeper
-    /// queue costs headroom and buys no smoothness. 1080p keeps its count
-    /// limit. The measurement is in docs/reference/frame-loss-bench.md.
+    /// Byte ceiling for the software-decoded queue, beside its count limit:
+    /// 42 frames is 1.05 GB at 4K, in a process jetsam has killed at 2.1 GB.
+    /// Twelve 4K P010 frames, about 300 MB, is enough because dav1d decodes
+    /// one in a tenth of its period. 1080p keeps its count limit. Measured in
+    /// docs/reference/frame-loss-bench.md.
     static let decodedQueueByteBudget: Int64 = Int64(
         SoftwareDecodeThreadPolicy.commandLineInteger(forKey: decodedQueueFramesDefaultsKey)
             .map { max($0, 1) } ?? 12
@@ -195,10 +187,8 @@ nonisolated enum DemuxBackpressurePolicy {
         let safePlaybackRate = PlaybackRatePolicy.clamped(playbackRate)
         let baseVideoHighWater = videoIsSoftwareDecoded ? 30 : (videoIsDecoded ? 18 : 90)
         let baseVideoLowWater = videoIsSoftwareDecoded ? 24 : (videoIsDecoded ? 12 : 72)
-        // Scale both watermarks with rate, then clamp them as a pair.
-        // Clamping low water against the already clamped high water shrinks
-        // the drain batch to one frame at 2x, parking the decoded queue one
-        // frame under the hard limit (~254 MB of 1080p P010).
+        // Clamp the watermarks as a pair: clamping low water against the
+        // clamped high water shrinks the drain batch to one frame at 2x.
         let drainBatch = max(baseVideoHighWater - baseVideoLowWater, 1)
         let videoHighWater = min(
             Int(ceil(Double(baseVideoHighWater) * safePlaybackRate)),
@@ -223,10 +213,8 @@ nonisolated enum DemuxBackpressurePolicy {
                 return .waitForVideo(below: videoLowWater)
             }
             if videoCount >= videoHardWater {
-                // Decoded queue full. With audio, read on and park video
-                // in the intake to reach the audio behind it; the audio high
-                // water and intake bounds stop it. Without audio, pace one
-                // slot at a time.
+                // With audio, read on and park video in the intake to reach
+                // the audio behind it.
                 if hasAudio,
                    audioCount < audioHighWater,
                    videoIntakeCount < videoIntakeHardLimit,

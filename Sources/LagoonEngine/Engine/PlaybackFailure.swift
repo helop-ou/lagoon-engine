@@ -140,7 +140,7 @@ public nonisolated struct PlaybackFailureDetail: Equatable, Sendable {
 
     /// The part of a fingerprint that separates one kind of failure at a
     /// stage from another. The underlying error and the status stay out, so
-    /// reports keep the groups they had before either was recorded.
+    /// existing report groups do not split.
     public var fingerprint: [String] {
         var parts = [stage.rawValue, domain].compactMap(\.self).filter(DiagnosticToken.isToken)
         if let code {

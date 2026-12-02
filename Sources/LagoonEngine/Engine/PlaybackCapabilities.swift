@@ -7,10 +7,11 @@ import VideoToolbox
 /// `VTIsHardwareDecodeSupported` reports hardware only, and is false for every
 /// codec on the simulator, even H.264. So only query where it changes routing:
 ///
-/// - HEVC requires hardware; without it the session fails with -12906.
-/// - AV1 uses hardware where available, bounded libdav1d otherwise.
+/// - HEVC requires hardware: without it the session fails with -12906.
+/// - AV1 uses hardware where available, else VideoToolbox's software
+///   decoder, else bounded libdav1d.
 /// - VP9 uses hardware where available, libavcodec otherwise.
-/// - H.264 goes to the renderer compressed; the rest are libavcodec on CPU.
+/// - H.264 goes to the renderer compressed, and the rest are libavcodec on CPU.
 ///
 /// A true is not a promise. The delivery ladder covers that.
 public nonisolated struct PlaybackCapabilities: Equatable, Sendable {
@@ -19,7 +20,7 @@ public nonisolated struct PlaybackCapabilities: Equatable, Sendable {
     /// Whether AV1 may be offered to VideoToolbox. Always true: VideoToolbox
     /// has a software AV1 decoder on some platforms, so the hardware query
     /// is the wrong question. `VideoToolboxDecoder.canDecode` settles it per
-    /// stream; where it fails (-12906), the engine reopens on software.
+    /// stream, and where it fails (-12906), the engine reopens on software.
     public var decodesAV1WithVideoToolbox: Bool { true }
     /// Whether the device decodes VP9 in hardware. VP9 is offered to
     /// VideoToolbox only then: its software route is libavcodec. Always

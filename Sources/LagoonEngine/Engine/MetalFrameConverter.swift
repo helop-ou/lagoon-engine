@@ -6,8 +6,8 @@ import Metal
 /// on the GPU: 10-bit 4:2:0 as dav1d gives it, and 4:2:2, 4:4:4 or 12-bit
 /// sources that VideoToolbox does not take.
 ///
-/// dav1d needs every Apple TV core. The P010 repack and PQ-to-SDR transfer
-/// cost ~0.5 of a core on the CPU; this kernel does both in ~1 ms of GPU time.
+/// On the GPU because dav1d needs every Apple TV core: the P010 repack and
+/// PQ-to-SDR transfer cost half a core on the CPU and 1 ms of GPU time.
 ///
 /// The source is read in place when its planes are one page-aligned block
 /// (dav1d's pool), via a no-copy `MTLBuffer`. Otherwise it is copied into a
@@ -32,7 +32,6 @@ nonisolated final class MetalFrameConverter: @unchecked Sendable {
         var chromaShiftY: UInt32
     }
 
-    /// The decoded frame's planes: bits per sample and chroma subsampling.
     struct SourceLayout: Equatable, Sendable {
         var bitDepth = 10
         /// log2 of the horizontal chroma subsampling: 1 halves, 0 keeps.
@@ -92,7 +91,6 @@ nonisolated final class MetalFrameConverter: @unchecked Sendable {
     /// Staging buffers for the copy path, one per frame in flight.
     private let stagingLock = NSLock()
     private var freeStaging: [MTLBuffer] = []
-    /// How many frames took the no-copy path, for the diagnostics line.
     private(set) var zeroCopyFrames = 0
     private(set) var copiedFrames = 0
     private let statisticsLock = NSLock()
@@ -128,8 +126,7 @@ nonisolated final class MetalFrameConverter: @unchecked Sendable {
         emptyGrainBuffer = empty
     }
 
-    /// Whether Metal can write the pool's buffers; picks lossless-compressed
-    /// or linear destinations at setup.
+    /// Used at setup to choose lossless-compressed or linear destinations.
     func canWrite(_ pixelBuffer: CVPixelBuffer) -> Bool {
         (try? destinationTextures(for: pixelBuffer)) != nil
     }
@@ -138,8 +135,8 @@ nonisolated final class MetalFrameConverter: @unchecked Sendable {
     /// release the source frame on return.
     func convert(luma: Plane, cb: Plane, cr: Plane, into destination: CVPixelBuffer, grain: AV1FilmGrain? = nil) throws {
         let done = DispatchSemaphore(value: 0)
-        // The semaphore hands `outcome` to the completion thread and back;
-        // accesses never overlap, which the compiler cannot see.
+        // The semaphore orders every access to `outcome`, which the
+        // compiler cannot see.
         nonisolated(unsafe) var outcome: Result<Void, Error> = .success(())
         try convertAsync(luma: luma, cb: cb, cr: cr, into: destination, grain: grain) { result in
             outcome = result
@@ -150,8 +147,9 @@ nonisolated final class MetalFrameConverter: @unchecked Sendable {
     }
 
     /// Submits the kernel and returns. `completion` runs on a Metal thread
-    /// once the destination is written; the source planes must stay valid
-    /// until then. Completions are not ordered: use `GPUDeliverySequencer`.
+    /// once the destination is written, and the source planes must stay
+    /// valid until then. Completions are not ordered: use
+    /// `GPUDeliverySequencer`.
     func convertAsync(
         luma: Plane,
         cb: Plane,
@@ -243,9 +241,8 @@ nonisolated final class MetalFrameConverter: @unchecked Sendable {
         commandBuffer.commit()
     }
 
-    /// The luma, Cb and Cr templates, the scaling tables and the block
-    /// offsets, in the kernel's buffer order. A frame without grain binds
-    /// one empty buffer to each, which the kernel never reads.
+    /// In the kernel's buffer order. A frame without grain binds an empty
+    /// buffer to each slot, which the kernel never reads.
     private func grainTables(_ grain: AV1FilmGrain?) throws -> [MTLBuffer] {
         guard let grain else { return Array(repeating: emptyGrainBuffer, count: 5) }
         func buffer<T>(_ values: [T]) throws -> MTLBuffer {
@@ -320,8 +317,6 @@ nonisolated final class MetalFrameConverter: @unchecked Sendable {
         return highest - lowest <= occupied + padding
     }
 
-    /// Wraps the planes without copying when they are one page-aligned
-    /// allocation; otherwise copies them into a staging buffer.
     private func sourceBuffer(luma: Plane, cb: Plane, cr: Plane) throws -> SourceBuffer {
         let planes = [luma, cb, cr]
         // The simulator's Metal driver traps on no-copy buffers over malloc
@@ -348,7 +343,6 @@ nonisolated final class MetalFrameConverter: @unchecked Sendable {
             )
         }
         #endif
-        // Fallback: copy the planes, strides kept, into a staging buffer.
         let required = planes.reduce(0) { $0 + $1.stride * $1.rows }
         let reusable = stagingLock.withLock { () -> MTLBuffer? in
             guard let index = freeStaging.firstIndex(where: { $0.length >= required }) else { return nil }

@@ -38,9 +38,8 @@ nonisolated enum MatroskaClusterLocator {
         return Int64(max(share, 0))
     }
 
-    /// A cluster at or before `timestamp`, looking a window at a time from
-    /// `estimate` and stepping back when a window holds none or the one it
-    /// holds is past the target. nil when none is found.
+    /// A cluster at or before `timestamp`, searching back from `estimate`.
+    /// nil when none is found.
     static func lastCluster(
         atOrBefore timestamp: Int64,
         estimate: Int64,

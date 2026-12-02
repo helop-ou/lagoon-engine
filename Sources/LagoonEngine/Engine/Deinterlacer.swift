@@ -9,8 +9,8 @@ import Foundation
 /// unchanged and motion becomes one interpolated field.
 nonisolated enum Deinterlacer {
     /// Field disagreement above which a pixel counts as motion and is
-    /// predicted; below it the original is kept. Low on purpose: combing is
-    /// far more visible than lost sharpness.
+    /// predicted. Low on purpose: combing is far more visible than lost
+    /// sharpness.
     static let motionThreshold = 10
 
     /// Replaces the dropped field's rows with predictions.
@@ -26,7 +26,7 @@ nonisolated enum Deinterlacer {
         guard width > 0, height > 2, stride >= width else { return }
         let keptParity = keepingTopField ? 0 : 1
         for row in 0..<height where row % 2 != keptParity {
-            // The kept rows either side; at the edges there is only one.
+            // The kept rows either side. At the edges there is only one.
             let above = row > 0 ? row - 1 : row + 1
             let below = row < height - 1 ? row + 1 : row - 1
             guard above >= 0, below < height else { continue }
@@ -57,7 +57,6 @@ nonisolated enum Deinterlacer {
         width: Int,
         componentStride: Int
     ) -> UInt8 {
-        // Fields agree: keep the original. Cheapest and most common case.
         let up = Int(upper[column])
         let down = Int(lower[column])
         let vertical = (up + down + 1) / 2

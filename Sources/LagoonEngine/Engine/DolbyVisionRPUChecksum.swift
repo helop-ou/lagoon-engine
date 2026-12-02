@@ -5,8 +5,7 @@ import Foundation
 /// libdovi 3.4 parses the whole RPU before it compares the CRC, and a
 /// corrupt one can reach an `unimplemented!()` in its mapping parser. The
 /// library is built panic=abort, so that ends the process. A corrupt RPU is
-/// refused here instead and dropped like any other that fails to parse. The
-/// measurement is in the queues and renderers notes.
+/// refused here instead and dropped like any other that fails to parse.
 nonisolated enum DolbyVisionRPUChecksum {
     /// CRC-32/MPEG-2, as libdovi's `compute_crc32`.
     private static let table: [UInt32] = (0..<256).map { index in
