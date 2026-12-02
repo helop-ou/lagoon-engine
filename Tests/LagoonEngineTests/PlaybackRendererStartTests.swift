@@ -30,8 +30,8 @@ struct PlaybackRendererStartTests {
         )
     }
 
-    /// Only the first sample is checked; after that the P and B pictures are
-    /// what the renderer wants, and a per-frame check would be wasted cost.
+    /// After the first, P and B pictures are what the renderer wants, and a
+    /// per-frame check would be wasted cost.
     @Test func everySampleAfterTheFirstIsAdmittedUnasked() {
         #expect(
             PlaybackRendererStartPolicy.admits(
@@ -42,8 +42,8 @@ struct PlaybackRendererStartTests {
         )
     }
 
-    /// A stream that never flags keyframes must not lose its picture; where
-    /// this cannot tell, behave as before.
+    /// A stream that never flags keyframes must not lose its picture, so past
+    /// the search limit any sample starts the renderer.
     @Test func theSearchGivesUpRatherThanShowingNothing() {
         let limit = PlaybackRendererStartPolicy.startPointSearchLimit
         #expect(

@@ -4,7 +4,6 @@ import Libavutil
 import Testing
 @testable import LagoonEngine
 
-/// Decoded-frame memory and libavcodec thread arithmetic for the software path.
 /// Moving decode off the demux queue can only be scored on a device.
 struct SoftwareDecodePipelineTests {
     /// A 4:2:0 P010 surface at 3840x2160: luma plus half as many chroma
@@ -14,7 +13,7 @@ struct SoftwareDecodePipelineTests {
     @Test func decodedQueueLimitFallsBackToBytesWhenFramesAreHuge() {
         #expect(fourKP010Bytes == 24_883_200)
 
-        // Count alone allowed 42 frames: 1.05 GB of surfaces, in a process
+        // Count alone allows 42 frames: 1.05 GB of surfaces, in a process
         // jetsam has killed at 2.1 GB.
         let byCountOnly = DemuxBackpressurePolicy.videoHardLimit(
             videoIsDecoded: true,
@@ -42,8 +41,8 @@ struct SoftwareDecodePipelineTests {
             decodedFrameBytes: hd10Bit
         ) == 42)
 
-        // The hardware path at 4K is where the budget came from; it must not
-        // move.
+        // The hardware path at 4K is where the budget came from, so it must
+        // not move.
         #expect(DemuxBackpressurePolicy.videoHardLimit(
             videoIsDecoded: true,
             decodedFrameBytes: fourKP010Bytes
@@ -241,13 +240,13 @@ struct SoftwareDecodePipelineTests {
         #expect(!SoftwareVideoDecoder.OutputMode.linearSDR.usesLosslessStorage)
         #expect(SoftwareVideoDecoder.OutputMode.linearSDR.convertsToSDR)
 
-        // The legacy A/B argument and the measured default.
+        // The legacy A/B argument.
         #expect(SoftwareVideoDecoder.outputMode(
             requestedValue: nil,
             legacyCompressedOutput: false,
             toneMapHDRByDefault: true
         ) == .directSource)
-        // The default is the GPU stage; its fallback is the transfer route.
+        // The default is the GPU stage, and its fallback is the transfer route.
         #expect(SoftwareVideoDecoder.outputMode(
             requestedValue: nil,
             legacyCompressedOutput: nil,

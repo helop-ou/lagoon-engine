@@ -79,8 +79,8 @@ struct VideoFrameTimelineTests {
         }
     }
 
-    /// reset() forgets the chain; the next stamp anchors fresh (the seek/flush
-    /// contract).
+    /// reset() forgets the chain, so the next stamp anchors fresh: the
+    /// seek/flush contract.
     @Test func resetReanchors() throws {
         var timeline = try #require(VideoFrameTimeline(frameRateNum: 24_000, frameRateDen: 1001))
         _ = timeline.snapped(containerSeconds: 100)

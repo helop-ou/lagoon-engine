@@ -8,11 +8,10 @@ import Libavutil
 import Testing
 @testable import LagoonEngine
 
-/// Compressed-audio format descriptions, pinned byte for byte. E-AC-3 with
-/// Atmos is described as AVFoundation describes it: `ec-3`, the stream's own
-/// channel count, and the whole `dec3` box as the magic cookie. The box's
-/// extension flag is what engages Atmos. A wrong bit plays as plain DD+ with
-/// every counter healthy.
+/// E-AC-3 with Atmos is described as AVFoundation describes it: `ec-3`, the
+/// stream's own channel count, and the whole `dec3` box as the magic cookie.
+/// The box's extension flag is what engages Atmos. A wrong bit plays as plain
+/// DD+ with every counter healthy.
 ///
 /// JOC detection is FFmpeg's: its E-AC-3 parser sets profile 30
 /// (`AV_PROFILE_EAC3_DDP_ATMOS`) from the bitstream, never a track name.
@@ -66,7 +65,7 @@ struct AudioFormatDescriptionTests {
 
     /// CoreAudio takes the stream's shape from the cookie, and from the bare
     /// payload it reads nothing: one channel and no packet length, as with
-    /// no cookie at all. That is how the Atmos flag used to go unseen.
+    /// no cookie at all.
     @Test func coreAudioReadsTheStreamsShapeFromTheCookie() throws {
         let par = try codecParameters(codec: AV_CODEC_ID_EAC3, profile: 30, channels: 6, bitRate: 768_000)
         defer { free(par) }

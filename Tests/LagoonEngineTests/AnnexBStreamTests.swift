@@ -4,8 +4,8 @@ import Testing
 
 /// The 118 bytes of `extradata` libavformat gives for WALL·E's Blu-ray video,
 /// copied off the disc. It sits where an `hvcC` would but is three Annex-B
-/// parameter sets; read as a configuration record it made VideoToolbox fail to
-/// create a decoder.
+/// parameter sets. Read as a configuration record, it makes VideoToolbox fail
+/// to create a decoder.
 private let wallEExtradata = Data([
     0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x0c, 0x01, 0xff, 0xff, 0x22, 0x20, 0x00, 0x00, 0x03, 0x00,
     0xb0, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x99, 0x14, 0x8c, 0x0c, 0x00, 0x00, 0x0f, 0xa4,
@@ -33,7 +33,7 @@ struct AnnexBStreamTests {
         #expect(sets.count == 3)
         // VPS, SPS, PPS: 32, 33, 34, in the order the decoder is handed them.
         #expect(sets.map { ($0[$0.startIndex] >> 1) & 0x3F } == [32, 33, 34])
-        // Padding is trimmed; a parameter set never ends on a zero byte.
+        // Padding is trimmed: a parameter set never ends on a zero byte.
         #expect(sets.allSatisfy { $0.last != 0 })
         #expect(sets.allSatisfy { !$0.isEmpty })
     }

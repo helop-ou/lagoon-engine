@@ -18,8 +18,8 @@ struct DemuxBackpressureTests {
         #expect(DemuxBackpressurePolicy.videoHardLimit(videoIsDecoded: false) == 120)
     }
 
-    /// Cached watermarks are unchanged. Video must be off the floor first: the
-    /// policy never parks on audio while video starves.
+    /// Video must be off the floor first: the policy never parks on audio
+    /// while video starves.
     @Test func aCachedStreamKeepsTheWatermarksItAlwaysHad() {
         #expect(DemuxBackpressurePolicy.audioCushionTarget(deliveryIsCached: true) == 180)
         #expect(DemuxBackpressurePolicy.decision(
@@ -49,7 +49,7 @@ struct DemuxBackpressureTests {
     /// must survive. Uncached, that margin is larger because the drain is a
     /// network round trip.
     @Test func videoWaitsLongerForAudioWithoutACache() {
-        // 18 frames of 24 fps video drain to 12 in 0.25 s; cached needs 1.25 s
+        // 18 frames of 24 fps video drain to 12 in 0.25 s. Cached needs 1.25 s
         // more, uncached 3 s more.
         let betweenTheTwo = 2.0
         #expect(DemuxBackpressurePolicy.decision(
@@ -72,7 +72,6 @@ struct DemuxBackpressureTests {
         ) == .read)
     }
 
-    /// A deeper cushion is still bounded, and video's hard limit is unchanged.
     @Test func theHardLimitsStillBound() {
         #expect(DemuxBackpressurePolicy.decision(
             videoCount: 30,
@@ -234,8 +233,8 @@ struct DemuxBackpressureTests {
         ) == .read)
     }
 
-    /// Between high water and the hard limit, the batch-drain branch already
-    /// reads on whenever audio cannot cover the drain.
+    /// Between high water and the hard limit, the batch-drain branch reads on
+    /// whenever audio cannot cover the drain.
     @Test func belowTheHardLimitNothingChanged() {
         #expect(DemuxBackpressurePolicy.decision(
             videoCount: 20,
@@ -257,7 +256,6 @@ struct DemuxBackpressureTests {
 
     // MARK: - Which limit stopped the read
 
-    /// Reading on reports no limit; a full audio queue reports audio.
     @Test func aReadHasNoLimitAndAnAudioWaitIsAudio() {
         let limit = { (decision: DemuxBackpressureDecision, audioCount: Int) in
             DemuxBackpressurePolicy.limit(
@@ -359,13 +357,13 @@ struct DemuxBackpressureTests {
         #expect(!readsOn(100, DemuxBackpressurePolicy.uncachedAudioByteBudget, 0, 0))
         #expect(!readsOn(DemuxBackpressurePolicy.uncachedAudioCountCeiling, 0, 0, 0))
         #expect(!readsOn(0, 0, 0, DemuxBackpressurePolicy.videoIntakeByteBudget))
-        // 600 units is 10 s at 60 fps, so it no longer stops an uncached read.
+        // 600 units is only 10 s at 60 fps, so it does not stop an uncached read.
         #expect(readsOn(0, 0, DemuxBackpressurePolicy.videoIntakeHardLimit, 0))
         #expect(!readsOn(0, 0, DemuxBackpressurePolicy.uncachedVideoIntakeHardLimit, 0))
     }
 
-    /// A transcode's audio came in about 30 ms buffers, so 540 of them, the
-    /// old hard water, was 16 s and about 4 MB. Bytes, not buffers, stop it.
+    /// A transcode's audio comes in about 30 ms buffers, so 540 of them are
+    /// only 16 s and about 4 MB. Bytes, not buffers, stop it.
     @Test func manySmallAudioBuffersDoNotStopTheRead() {
         #expect(DemuxBackpressurePolicy.readsOnToTarget(
             readAheadSeconds: 16, playbackRate: 1, audioCount: 540, audioBytes: 540 * 8_192,
@@ -373,8 +371,8 @@ struct DemuxBackpressureTests {
         ))
     }
 
-    /// The budget is what the old 540-buffer hard water cost at worst, so the
-    /// deeper read raises no memory ceiling.
+    /// The budget is the worst case of a 540-buffer cap, so the deeper read
+    /// raises no memory ceiling.
     @Test func theAudioBudgetIsTheOldWorstCase() {
         let eightChannelFloat2048 = 2_048 * 8 * 4
         #expect(DemuxBackpressurePolicy.uncachedAudioByteBudget == 540 * eightChannelFloat2048)

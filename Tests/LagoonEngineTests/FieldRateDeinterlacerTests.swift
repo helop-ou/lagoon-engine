@@ -82,7 +82,7 @@ struct FieldRateDeinterlacerTests {
         #expect(Self.rows(of: fields[1].frame)[0] == top[0])
     }
 
-    /// A bar moving between fields: woven, every other row jumps; shown a
+    /// A bar moving between fields: woven, every other row jumps. Shown a
     /// field at a time, it does not.
     @Test func motionDoesNotComb() throws {
         let deinterlacer = try #require(FieldRateDeinterlacer(width: Self.width, height: Self.height, format: AV_PIX_FMT_YUV420P))
@@ -115,8 +115,8 @@ struct FieldRateDeinterlacerTests {
         #expect(second.duration == CMTime(value: 20, timescale: 1000))
     }
 
-    /// A stream with no frame rate and no frame durations still gave every
-    /// second picture no time at all.
+    /// A stream with no frame rate and no frame durations would otherwise give
+    /// every second picture no time at all.
     @Test func aFrameWithoutADurationLastsUntilTheNext() throws {
         var timing = Self.timing(3)
         timing.duration = .invalid
@@ -137,7 +137,7 @@ struct FieldRateDeinterlacerTests {
     }
 
     /// The copy goes by the size the deinterlacer was built for, so a
-    /// smaller frame was read far past its end.
+    /// smaller frame would be read far past its end.
     @Test func aFrameOfAnotherSizeIsRefused() throws {
         let deinterlacer = try #require(
             FieldRateDeinterlacer(width: Self.width * 4, height: Self.height * 4, format: AV_PIX_FMT_YUV420P)
@@ -259,8 +259,8 @@ struct FieldRateDeinterlacerTests {
         )
     }
 
-    /// A woven frame: even rows from `top`, odd rows from `bottom`; flat grey
-    /// chroma.
+    /// A woven frame: even rows from `top`, odd rows from `bottom`, and flat
+    /// grey chroma.
     private static func frame(top: [[UInt8]], bottom: [[UInt8]], interlaced: Bool, topFirst: Bool) throws -> UnsafeMutablePointer<AVFrame> {
         let frame = try #require(av_frame_alloc())
         frame.pointee.format = AV_PIX_FMT_YUV420P.rawValue

@@ -189,7 +189,7 @@ struct SubtitleStoreTests {
     }
 }
 
-/// CoreGraphics may release a provider on any thread; the lock keeps the
+/// CoreGraphics may release a provider on any thread, so the lock keeps the
 /// assertions race-free.
 private nonisolated final class BitmapReleases: @unchecked Sendable {
     private let lock = NSLock()

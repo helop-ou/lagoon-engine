@@ -516,12 +516,12 @@ struct PlaybackCacheTests {
         let evictionsBeforeSeek = scope.metrics.evictionCount
 
         // Those blocks were deallocated, so this comes from the network
-        // byte-exact; a hole never reads as zeros.
+        // byte-exact. A hole never reads as zeros.
         #expect(try scope.read(offset: 0, length: Int(requestSize))
             == payload.subdata(in: 0..<Int(requestSize)))
 
-        // Playing on re-centres the window; the island far ahead pays for the
-        // room.
+        // Playing on re-centres the window, and the island far ahead pays for
+        // the room.
         try PlaybackCacheTests.play(scope, payload: payload, from: requestSize, to: 5 * requestSize, step: requestSize)
 
         let metrics = scope.metrics
@@ -1066,9 +1066,9 @@ struct PlaybackCacheTests {
     }
 
     /// Runs a blocking `read` on a dedicated thread. `read` can wait on an
-    /// `NSCondition` for up to `sharedFetchWaitSeconds`; parking that on the
+    /// `NSCondition` for up to `sharedFetchWaitSeconds`. Parking that on the
     /// cooperative pool starves the thread the test needs to call `release()`,
-    /// which caused false shared-fetch timeouts under load.
+    /// and the shared-fetch wait then times out under load.
     private static func blockingRead(
         _ scope: PlaybackCacheScope,
         offset: Int64,

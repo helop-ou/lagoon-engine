@@ -7,8 +7,6 @@ import Libavutil
 import Testing
 @testable import LagoonEngine
 
-/// When the container's Dolby Vision record is dropped, replaced or
-/// synthesized, and how the first RPU decides it.
 @Suite("Dolby Vision record policy")
 struct DolbyVisionRecordPolicyTests {
     private typealias Policy = DolbyVisionRecordPolicy

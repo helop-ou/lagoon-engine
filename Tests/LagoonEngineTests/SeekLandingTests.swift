@@ -36,7 +36,7 @@ struct SeekLandingTests {
     /// The software decoder takes only so many packets at once, and the
     /// pictures it makes on the way to the target are dropped, so nothing
     /// reaches the queue to pull the next packets in. A start or a seek far
-    /// from its keyframe never began. `one-keyframe-444.mkv`: testsrc 96x54,
+    /// from its keyframe would never begin. `one-keyframe-444.mkv`: testsrc 96x54,
     /// thirty seconds at 24 fps on a single keyframe, H.264 4:4:4, which
     /// every device decodes in software.
     @MainActor

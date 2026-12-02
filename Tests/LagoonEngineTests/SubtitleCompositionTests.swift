@@ -56,7 +56,7 @@ struct SubtitleCompositionTests {
         #expect(resetFirst.runs.first?.isItalic == true)
         #expect(resetFirst.runs.first?.isBold == false)
 
-        // A reset keeps the alignment; placement is not an inline style.
+        // A reset keeps the alignment, because placement is not an inline style.
         let placed = try #require(ASSSubtitleTextParser.cue(
             from: #"0,0,Default,,0,0,0,,{\an8\b1\r}Top"#
         ))

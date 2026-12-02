@@ -289,7 +289,6 @@ struct PictureInPictureSubtitleTests {
         await engine.shutdownAndRetire()
     }
 
-    /// With no subtitle chosen there is nothing to draw.
     @MainActor
     @Test func withoutSubtitlesPictureInPictureDrawsNothing() async throws {
         let engine = try await Self.openFixture(subtitleOrdinal: 0, pictureInPicture: .standard)

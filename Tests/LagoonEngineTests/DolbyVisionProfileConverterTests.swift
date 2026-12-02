@@ -15,8 +15,7 @@ import Testing
 /// header), hence `dovi_parse_unspec62_nalu`.
 @Suite("Dolby Vision profile 7 conversion")
 struct DolbyVisionProfileConverterTests {
-    /// `DoviRpuOpaque *` is an opaque C struct, imported as `OpaquePointer`;
-    /// the alias keeps call sites readable.
+    /// `DoviRpuOpaque *` is an opaque C struct, imported as `OpaquePointer`.
     private typealias DoviRpuOpaque = OpaquePointer
 
     // MARK: - Fixtures (dovi_tool's own test suite, libdovi 3.4.0 tag)
@@ -79,7 +78,6 @@ struct DolbyVisionProfileConverterTests {
 
     // MARK: - Fixture / libdovi helpers
 
-    /// Decodes a fixture constant as shipped: start code plus escaped RPU.
     private func decodeFixture(_ base64: String) throws -> Data {
         try #require(Data(base64Encoded: base64))
     }
@@ -93,8 +91,6 @@ struct DolbyVisionProfileConverterTests {
         }
     }
 
-    /// `DoviData.data` is an implicitly unwrapped pointer; unwrap it
-    /// explicitly.
     private func bytes(from doviData: DoviData) -> Data {
         guard let base = doviData.data else { return Data() }
         return Data(bytes: base, count: doviData.len)

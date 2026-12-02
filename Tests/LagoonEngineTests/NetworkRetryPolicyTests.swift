@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// A transient network fault is ridden out on a time budget; a request that
+/// A transient network fault is ridden out on a time budget. A request that
 /// will fail the same way again is not retried.
 @Suite("Network retry policy")
 struct NetworkRetryPolicyTests {

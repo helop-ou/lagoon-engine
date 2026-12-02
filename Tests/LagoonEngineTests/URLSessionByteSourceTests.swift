@@ -236,7 +236,7 @@ struct URLSessionByteSourceTests {
         #expect(TransportStub.requests(path: "/missing").count == 1)
     }
 
-    /// Six failed requests outlast the old three retries; the time budget
+    /// Six failed requests outlast a count of three retries. The time budget
     /// rides them out.
     @Test func anOutageLongerThanThreeRetriesIsRiddenOut() throws {
         let transport = makeTransport()
@@ -266,7 +266,7 @@ struct URLSessionByteSourceTests {
         #expect(avio_read(context, &buffer, Int32(buffer.count)) < 0)
         let failedRequests = TransportStub.requests(path: "/flaky").count
         #expect(failedRequests >= 2)
-        // The outage ends; the next read has to reach the network again.
+        // The outage ends, and the next read has to reach the network again.
         TransportStub.set("/flaky", .init(body: body))
         avio_seek(context, 0, SEEK_SET)
         #expect(Self.readAll(context) == body)
@@ -421,9 +421,9 @@ struct URLSessionByteSourceTests {
         #expect(second.headers["Authorization"] == nil)
     }
 
-    /// Direct play's bytes go through the cache's own session, which had no
-    /// redirect guard: a credential under another name and a proxy's service
-    /// token followed a redirect to any host.
+    /// Direct play's bytes go through the cache's own session, which needs its
+    /// own redirect guard, or a credential under another name and a proxy's
+    /// service token follow a redirect to any host.
     @Test func aCacheRangeRequestLeavingTheOriginDropsEveryCredentialHeader() throws {
         let loader = Self.rangeLoader()
         let target = URL(string: "https://\(TransportStub.redirectHost)/cache-elsewhere")!
@@ -503,8 +503,8 @@ struct URLSessionByteSourceTests {
         var request = URLRequest(url: URL(string: Self.testURL("/bounded-redirecting"))!)
         request.setValue("proxy-secret", forHTTPHeaderField: "CF-Access-Client-Secret")
         request.setValue("image/*", forHTTPHeaderField: "Accept")
-        // The stub answers every file 206, which a bounded download refuses;
-        // only what each hop received matters here.
+        // The stub answers every file 206, which a bounded download refuses.
+        // Only what each hop received matters here.
         _ = try? await download.data(for: request, limit: 4_096, content: .bytes)
         let first = try #require(TransportStub.requests(path: "/bounded-redirecting").first)
         let second = try #require(TransportStub.requests(path: "/bounded-elsewhere").first)

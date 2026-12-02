@@ -19,8 +19,8 @@ struct SubtitleTextDecoderTests {
         // Known limitation: with no hint this still decodes to mojibake.
         // Cyrillic read as Latin-1 becomes ordinary accented letters, and a
         // cheap guess would mis-decode German as Cyrillic. The language hint is
-        // the mechanism; the plausibility check only catches control-character
-        // garbage.
+        // the mechanism, and the plausibility check only catches
+        // control-character garbage.
         let guessed = SubtitleTextDecoder.text(from: cp1251, languageHint: nil)
         #expect(guessed != russian)
         #expect(SubtitleTextDecoder.isPlausibleSubtitleText(guessed ?? ""))

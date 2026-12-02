@@ -27,8 +27,8 @@ struct DemuxerLifetimeTests {
         let session = PlaybackCacheSession(itemID: "malformed", sourceURL: url, storage: .direct(scope))
         let demuxer = FFmpegDemuxer()
         defer { demuxer.close() }
-        // Disc setup throws before avformat_open_input; ordinary custom I/O
-        // fails inside it. Their ownership rules differ.
+        // Disc setup throws before avformat_open_input, and ordinary custom
+        // I/O fails inside it. Their ownership rules differ.
         for disc in [DiscPlaybackRequest(runtimeSeconds: nil), nil] {
             func attempt() throws {
                 try autoreleasepool {
@@ -47,8 +47,8 @@ struct DemuxerLifetimeTests {
             let after = liveHeapBytes()
             if measureAllocations {
                 print("DemuxLifetime stage=\(disc == nil ? "custom-io" : "disc-setup") iterations=\(iterations) heapDelta=\(after - before)")
-                // A context leak retains several MiB over this many opens;
-                // allow a little OS bookkeeping.
+                // A context leak retains several MiB over this many opens. The
+                // slack is OS bookkeeping.
                 #expect(after - before < 512 * 1_024)
             }
             demuxer.close()

@@ -1,6 +1,5 @@
 import Foundation
 
-/// The link between the engine and a `SimulatedOrigin`.
 nonisolated struct SimulatedLink: Sendable {
     /// Every response's headers arrive this long after the request.
     var roundTrip: TimeInterval = 0
@@ -223,7 +222,7 @@ nonisolated final class SimulatedOrigin: URLProtocol, @unchecked Sendable {
         lock.withLock { dropped.insert(path).inserted }
     }
 
-    /// `bytes=a-b` or `bytes=a-`, clamped to the body; nil past its end.
+    /// `bytes=a-b` or `bytes=a-`, clamped to the body, or nil past its end.
     private static func bounds(_ range: String?, total: Int) -> (Int, Int)? {
         guard let range else { return (0, total) }
         guard range.hasPrefix("bytes=") else { return nil }

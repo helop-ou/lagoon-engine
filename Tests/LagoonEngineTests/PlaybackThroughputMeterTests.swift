@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// HEL-262: stall reports could not tell a slow link from an engine problem.
-/// The meter reports what the link carries while it is busy.
+/// The meter reports what the link carries while it is busy, so a stall
+/// report can tell a slow link from an engine problem.
 @Suite("Playback throughput meter")
 struct PlaybackThroughputMeterTests {
     private static let megabyte: Int64 = 1_000_000

@@ -18,9 +18,9 @@ struct TransportEndToEndTests {
 
     // MARK: - Direct play through the cache
 
-    /// A server 100 ms away on a 100 Mbps link. Fixed 1 MiB requests spent
+    /// A server 100 ms away on a 100 Mbps link. Fixed 1 MiB requests spend
     /// about as long waiting for the first byte as transferring, so the fill
-    /// carried under half of what the link delivered. Measured against that
+    /// carries under half of what the link delivers. Measured against that
     /// fixed fill under the same load, since a loaded CI runner slows both.
     @Test func aDistantLinkFillsNearItsRate() async throws {
         let fixed = try #require(await Self.sizedFillRate(growing: false))

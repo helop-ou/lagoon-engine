@@ -31,7 +31,7 @@ struct ContainerTimelineTests {
     @Test func aBlurayStartsSeventyMinutesIntoItsOwnClock() {
         // Measured on WALL·E's disc: the format reports 4198.333333 s and the
         // first timestamp is 377850000 at 90 kHz. This is subtracted from every
-        // packet; without it the film opens at 1:10:00 and every seek lands
+        // packet. Without it the film opens at 1:10:00 and every seek lands
         // before the first frame.
         #expect(ContainerTimeline.startOffset(
             startTime: 4_198_333_333,

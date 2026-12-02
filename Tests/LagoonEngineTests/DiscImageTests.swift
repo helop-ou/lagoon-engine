@@ -271,7 +271,7 @@ private func makeDVDFixture() -> [UInt8] {
 
     image.u16(8, sector: 262, 0)
 
-    // File set, root, VIDEO_TS - all in the physical partition.
+    // File set, root and VIDEO_TS, all in the physical partition.
     image.u16(256, sector: F.physical(0), 0)
     image.longAD(sector: F.physical(0), 400, length: 2_048, block: 1, partition: 0)
     image.fileEntry(
@@ -550,7 +550,7 @@ struct DiscImageTests {
         // A DVD has no playlist to name.
         #expect(title.playlist == nil)
         // Title set 1 (12 KiB over two parts, the first fragmented) beats title
-        // set 2; neither menu is included.
+        // set 2, and neither menu is included.
         #expect(title.stream.length == 12_288)
         let sector = Int64(DiscImageFixture.sectorSize)
         #expect(title.stream.extents.map(\.offset) == [70, 80, 90].map { Int64($0 + DiscImageFixture.partitionStart) * sector })
@@ -611,7 +611,7 @@ struct DiscImageTests {
     }
 
     @Test func identicalTitlesResolveByNameSoTheChoiceIsStable() {
-        // 00004 and 00800 are the same film; directory order must not decide.
+        // 00004 and 00800 are the same film, so directory order must not decide.
         let items: [BlurayPlaylist.Item] = [.init(clip: "00056", seconds: 5_892)]
         let forwards = [
             BlurayPlaylist(name: "00800.mpls", items: items),

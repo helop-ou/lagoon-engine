@@ -8,7 +8,7 @@ import Testing
 /// `cc.ts` and `cc.mkv`: two seconds of 160x90 H.264 at 25 fps from x264
 /// (`aud=1:bframes=0:keyint=25`), with an A/53 SEI on every picture before
 /// its first slice. CC1 loads "HELLO" pop-on from frame 2, shows it at frame
-/// 10 (0.4 s) and erases it at frame 30 (1.2 s); every other pair is null.
+/// 10 (0.4 s) and erases it at frame 30 (1.2 s). Every other pair is null.
 /// FFmpeg's own `subcc` reads the same 0.400 to 1.200.
 @Suite("Closed captions")
 struct ClosedCaptionTests {
@@ -46,7 +46,6 @@ struct ClosedCaptionTests {
         #expect(abs(cue.end - 1.2) < 0.001, "erased at frame 30, not after one picture")
     }
 
-    /// Listed once found, after every other track, and shown when chosen.
     @MainActor
     @Test func theEngineListsCaptionsLastAndShowsThem() async throws {
         let url = try #require(Bundle.module.url(forResource: "cc", withExtension: "mkv", subdirectory: "ClosedCaptions"))
@@ -138,8 +137,7 @@ struct ClosedCaptionTests {
     }
 
     /// With four-byte lengths, a first unit of 256 to 511 bytes starts
-    /// 00 00 01, which was taken for a start code: that picture's captions
-    /// were lost.
+    /// 00 00 01, which looks like a start code.
     @Test func aFirstUnitWhoseLengthLooksLikeAStartCodeIsStillReadByItsLength() throws {
         let filler = Data([0x05, 250]) + Data(repeating: 0x55, count: 250)
         let caption = Self.seiBody(Self.ccData([0xFC, 0x94, 0x2F]))

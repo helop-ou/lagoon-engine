@@ -4,7 +4,7 @@ import Testing
 
 /// After a seek, audio queued before the target is discarded by the renderer,
 /// so it is not a cushion. `bufferedDuration(after:)` counts only what lands
-/// after the target; plain `bufferedDuration` counts everything.
+/// after the target, and plain `bufferedDuration` counts everything.
 struct SampleBufferQueueTests {
     @Test func bufferedDurationAfterIgnoresAudioBeforeTheTarget() throws {
         let queue = SampleBufferQueue()

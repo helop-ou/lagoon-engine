@@ -54,7 +54,7 @@ struct SubtitleBacklogTests {
         backlog.record([chunk(0, 5_000)], streamIndex: 2)
         backlog.record([chunk(0, 500_000)], streamIndex: 2)
         backlog.record([chunk(200_000, 1_000)], streamIndex: 2)
-        // The first ended 195 s before the newest; the second still shows.
+        // The first ended 195 s before the newest, and the second still shows.
         #expect(backlog.count(for: 2) == 2)
     }
 

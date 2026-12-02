@@ -30,7 +30,7 @@ struct FrameRateCorrectionTests {
         #expect(rate.num == 24_000 && rate.den == 1001)
     }
 
-    /// 24 and 23.976 both round to 42 ms; the statistics decide.
+    /// 24 and 23.976 both round to 42 ms, so the statistics decide.
     @Test func roundedTrueFilmRateBecomesTwentyFour() {
         let rate = corrected(roundedFilmRate, frames: "28800", duration: "00:20:00.000000000")
         #expect(rate.num == 24 && rate.den == 1)
@@ -56,7 +56,7 @@ struct FrameRateCorrectionTests {
         #expect(rate.num == 500 && rate.den == 21)
     }
 
-    /// Only a 1 ms time base produces the rounding; other containers are left alone.
+    /// Only a 1 ms time base produces the rounding, so other containers are left alone.
     @Test func otherTimeBasesKeepTheGuess() {
         let rate = corrected(
             roundedFilmRate,

@@ -12,8 +12,6 @@ private let masteringDisplay = Data([
 ])
 private let contentLight = Data([0x03, 0xE8, 0x01, 0x90])
 
-/// `HDRStaticMetadata` reads the mastering display and content light level
-/// messages out of HEVC prefix SEI, in either framing and from an `hvcC`.
 struct HDRStaticMetadataTests {
     /// A prefix SEI unit holding `messages`, with emulation prevention and
     /// the trailing bits, as an encoder writes it.

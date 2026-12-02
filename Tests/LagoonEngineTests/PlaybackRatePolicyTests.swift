@@ -2,15 +2,14 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// The rate envelope and the engine state it governs. A host reads these for
-/// its controls, Now Playing and sync correction.
+/// A host reads these for its controls, Now Playing and sync correction.
 @Suite("Playback rate", .serialized)
 struct PlaybackRatePolicyTests {
     @Test func playbackRateStepsAndRendersFromOnePlace() {
         #expect(PlaybackRatePolicy.title(1) == "1×")
         #expect(PlaybackRatePolicy.title(1.25) == "1.25×")
         #expect(PlaybackRatePolicy.title(0.5) == "0.5×")
-        // A host can send a rate outside the set; it renders clamped.
+        // A host can send a rate outside the set, and it renders clamped.
         #expect(PlaybackRatePolicy.title(99) == "2×")
 
         // Stepping clamps, never wraps.
@@ -28,7 +27,7 @@ struct PlaybackRatePolicyTests {
     }
 
     @Test func aSyncCorrectionRidesOnTheViewersRateWithoutLeavingTheEnvelope() {
-        // A group nudge multiplies the viewer's rate; no correction leaves it alone.
+        // A group nudge multiplies the viewer's rate, and no correction leaves it alone.
         #expect(PlaybackRatePolicy.effectiveRate(userRate: 1, correction: 1) == 1)
         #expect(PlaybackRatePolicy.effectiveRate(userRate: 1.5, correction: 1) == 1.5)
         #expect(PlaybackRatePolicy.effectiveRate(userRate: 1, correction: 1.05) == 1.05)
@@ -40,7 +39,7 @@ struct PlaybackRatePolicyTests {
         // The viewer's rate is clamped before the correction applies.
         #expect(PlaybackRatePolicy.effectiveRate(userRate: 99, correction: 0.5) == 1)
 
-        // A nonsense multiplier is ignored; stopping is `pause`, never a zero correction.
+        // A nonsense multiplier is ignored. Stopping is `pause`, never a zero correction.
         #expect(PlaybackRatePolicy.effectiveRate(userRate: 1.25, correction: 0) == 1.25)
         #expect(PlaybackRatePolicy.effectiveRate(userRate: 1.25, correction: -1) == 1.25)
         #expect(PlaybackRatePolicy.effectiveRate(userRate: 1.25, correction: .nan) == 1.25)
