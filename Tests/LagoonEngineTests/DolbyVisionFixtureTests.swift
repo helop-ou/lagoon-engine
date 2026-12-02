@@ -8,9 +8,7 @@ import Testing
 /// Opt-in check on a real profile 7 remux. A byte-ranged head of a UHD episode
 /// gives libavformat a few dozen video packets. The simulator cannot decode
 /// them, but it can prove the demuxer emits a profile 8.1 `dvvC`, no
-/// enhancement-layer units, and RPUs libdovi reads as profile 8. Set
-/// `LAGOON_DOVI_P7_FIXTURE` in the xctestrun environment, because
-/// `TEST_RUNNER_*` never reaches a unit bundle.
+/// enhancement-layer units, and RPUs libdovi reads as profile 8.
 @Suite("Dolby Vision profile 7 fixture", .serialized)
 struct DolbyVisionFixtureTests {
     @Test func profile7RemuxIsRewrittenToProfile81() throws {

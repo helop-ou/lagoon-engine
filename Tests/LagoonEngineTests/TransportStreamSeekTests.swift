@@ -9,17 +9,11 @@ import Testing
 /// arrives in: `Videos/{id}/stream.ts`, H.264 High and AAC, no index. A seek
 /// that lands mid-GOP fails with `kVTVideoDecoderBadDataErr` (-8969) and drops
 /// a playable file to a server transcode.
-///
-/// Set `LAGOON_TS_SEEK_FIXTURE_URL`. `xcodebuild` passes
-/// `TEST_RUNNER_LAGOON_TS_SEEK_FIXTURE_URL` with the prefix stripped, so both
-/// are read.
 @Suite("Transport-stream seek landing", .serialized)
 struct TransportStreamSeekTests {
     nonisolated static let fixture: URL? = {
-        let environment = ProcessInfo.processInfo.environment
-        let raw = environment["LAGOON_TS_SEEK_FIXTURE_URL"]
-            ?? environment["TEST_RUNNER_LAGOON_TS_SEEK_FIXTURE_URL"]
-        guard let raw, !raw.isEmpty else { return nil }
+        guard let raw = ProcessInfo.processInfo.environment["LAGOON_TS_SEEK_FIXTURE_URL"],
+              !raw.isEmpty else { return nil }
         if raw.hasPrefix("file://") { return URL(string: raw) }
         return URL(fileURLWithPath: raw)
     }()
