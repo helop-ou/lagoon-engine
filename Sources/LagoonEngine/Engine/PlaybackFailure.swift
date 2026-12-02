@@ -3,7 +3,8 @@ import Foundation
 /// Where a playback attempt failed, in codes rather than prose.
 ///
 /// Carries no message, and from `userInfo`, where URLs and file names live,
-/// only the domain and code of the error underneath. So nothing in it can
+/// only the domain and code of the error underneath. From a refused download
+/// it keeps the HTTP status and never the body. So nothing in it can
 /// identify a viewer or a title.
 public nonisolated struct PlaybackFailureDetail: Equatable, Sendable {
     /// Where an attempt failed. The engine names the stages it reports, and
@@ -36,6 +37,9 @@ public nonisolated struct PlaybackFailureDetail: Equatable, Sendable {
     /// `-11800` is. Nil when nothing lies underneath.
     public let underlyingDomain: String?
     public let underlyingCode: Int?
+    /// What the server answered a refused download, such as an external
+    /// subtitle. The error's code says only that it was refused.
+    let httpStatus: Int?
 
     public init(
         stage: Stage,
@@ -44,15 +48,34 @@ public nonisolated struct PlaybackFailureDetail: Equatable, Sendable {
         underlyingDomain: String? = nil,
         underlyingCode: Int? = nil
     ) {
+        self.init(
+            stage: stage,
+            domain: domain,
+            code: code,
+            underlyingDomain: underlyingDomain,
+            underlyingCode: underlyingCode,
+            httpStatus: nil
+        )
+    }
+
+    private init(
+        stage: Stage,
+        domain: String?,
+        code: Int?,
+        underlyingDomain: String?,
+        underlyingCode: Int?,
+        httpStatus: Int?
+    ) {
         self.stage = stage
         self.domain = domain
         self.code = code
         self.underlyingDomain = underlyingDomain
         self.underlyingCode = underlyingCode
+        self.httpStatus = httpStatus
     }
 
     /// Takes only the domain and code from `error` and from the error at
-    /// the bottom of its chain.
+    /// the bottom of its chain, and the status of a refused download.
     public init(stage: Stage, error: Error?) {
         guard let error else {
             self.init(stage: stage)
@@ -65,8 +88,14 @@ public nonisolated struct PlaybackFailureDetail: Equatable, Sendable {
             domain: nsError.domain,
             code: nsError.code,
             underlyingDomain: cause?.domain,
-            underlyingCode: cause?.code
+            underlyingCode: cause?.code,
+            httpStatus: Self.httpStatus(of: error)
         )
+    }
+
+    private static func httpStatus(of error: Error) -> Int? {
+        guard case .httpStatus(let status, _)? = error as? DownloadFailure else { return nil }
+        return status
     }
 
     /// Bounded, because nothing stops a chain from looping.
@@ -83,8 +112,9 @@ public nonisolated struct PlaybackFailureDetail: Equatable, Sendable {
         return cause
     }
 
-    /// Stage and domain only if they pass the token rule, code if any. A
-    /// host names its own stages, so the engine did not choose every one.
+    /// Stage and domain only if they pass the token rule, codes and status
+    /// if any. A host names its own stages, so the engine did not choose
+    /// every one.
     public var fields: [String: DiagnosticValue] {
         var fields: [String: DiagnosticValue] = [:]
         if let stage = DiagnosticToken.token(stage.rawValue) {
@@ -102,12 +132,15 @@ public nonisolated struct PlaybackFailureDetail: Equatable, Sendable {
         if let underlyingCode {
             fields["underlyingCode"] = .int(underlyingCode)
         }
+        if let httpStatus {
+            fields["httpStatus"] = .int(httpStatus)
+        }
         return fields
     }
 
     /// The part of a fingerprint that separates one kind of failure at a
-    /// stage from another. The underlying error stays out, so reports keep
-    /// the groups they had before it was recorded.
+    /// stage from another. The underlying error and the status stay out, so
+    /// reports keep the groups they had before either was recorded.
     public var fingerprint: [String] {
         var parts = [stage.rawValue, domain].compactMap(\.self).filter(DiagnosticToken.isToken)
         if let code {
