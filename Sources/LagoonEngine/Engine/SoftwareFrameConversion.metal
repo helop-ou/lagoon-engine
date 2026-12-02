@@ -4,11 +4,9 @@ using namespace metal;
 // GPU output stage for software-decoded planar video: 4:2:0, 4:2:2 or
 // 4:4:4, 8, 10 or 12 bits, always written as 4:2:0.
 //
-// One thread handles one 2x2 luma block, which is exactly one chroma sample
-// in 4:2:0, so the kernel reads four luma samples and the chroma samples
-// under the block, and writes four luma and one interleaved chroma pair.
-// Codes are taken to 10 bits first and chroma is averaged down to 4:2:0, so
-// both modes see 10-bit 4:2:0. Two modes:
+// One thread handles one 2x2 luma block, which is one chroma sample in
+// 4:2:0. Codes are taken to 10 bits first and chroma is averaged down to
+// 4:2:0, so both modes see 10-bit 4:2:0:
 //
 //   toneMap == 0: repack planar little-endian 10-bit (low bits) into P010
 //                 (high bits, interleaved chroma). No colour change.
@@ -191,7 +189,7 @@ static inline float nitsToPQ(float nits) {
 }
 
 // ITU-R BT.2390 EETF, in the PQ domain normalised to the source peak. Below
-// the knee the signal passes unchanged; above it a Hermite spline compresses
+// the knee the signal passes unchanged. Above it, a Hermite spline compresses
 // the source's highlights into what the target peak can show.
 static inline float toneMapLuminance(float nits, float peakSourcePQ, float maxLum) {
     float e1 = min(nitsToPQ(nits) / peakSourcePQ, 1.0f);
@@ -285,7 +283,7 @@ kernel void lagoonConvertPlanar10(
     const uint crCode = (crSum + count / 2) / count;
 
     // Destination texel normalisation: P010 carries the 10-bit code in the
-    // high bits of a 16-bit word; NV12 is a plain 8-bit code.
+    // high bits of a 16-bit word, NV12 a plain 8-bit code.
     const float codeScale = p.outputDepth == 10 ? (64.0f / 65535.0f) : (1.0f / 255.0f);
     const float depthScale = p.outputDepth == 10 ? 1.0f : (1.0f / 4.0f);
 

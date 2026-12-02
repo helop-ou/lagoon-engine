@@ -7,12 +7,9 @@ import Libavutil
 nonisolated private let avNoPTS = Int64.min // AV_NOPTS_VALUE
 nonisolated private let eac3AtmosProfile: Int32 = 30 // AV_PROFILE_EAC3_DDP_ATMOS
 
-/// Turns FFmpeg codec parameters and packets into CoreMedia objects for the
-/// AVSampleBuffer* renderers.
-///
-/// Matroska stores H.264/HEVC like MP4 (avcC/hvcC, length-prefixed NALs), so
-/// packets wrap as compressed CMSampleBuffers without copying. The same goes
-/// for AAC/AC-3/E-AC-3, which CoreAudio decodes.
+/// Matroska stores H.264 and HEVC like MP4 (avcC/hvcC, length-prefixed NALs),
+/// so packets wrap as compressed CMSampleBuffers without copying, as do AAC,
+/// AC-3 and E-AC-3, which CoreAudio decodes.
 nonisolated enum SampleBufferFactory {
     /// Whether an HEVC `hvcC` carries the VPS/SPS/PPS.
     ///
@@ -142,7 +139,7 @@ nonisolated enum SampleBufferFactory {
         // Dolby Vision, single-layer only. Profile 5 needs the DoVi path, so
         // it becomes dvh1. Profile 8 keeps hvc1 plus dvvC, so other displays
         // fall back to the base layer's tags. Profile 7 is tagged as 8 when
-        // converted (`dolbyVisionOverride`); otherwise it and profile 4 get
+        // converted (`dolbyVisionOverride`). Otherwise it and profile 4 get
         // no atom and play as HDR10. A missing, wrong or out-of-spec record
         // is fixed first (`DolbyVisionRecordPolicy`).
         if let dolbyVisionOverride {
@@ -164,9 +161,9 @@ nonisolated enum SampleBufferFactory {
             }
         }
 
-        // From bitstream parameter sets. Colorimetry passes through; the
-        // Dolby Vision atoms do not, since this container already failed to
-        // describe its bitstream. (MPEG-TS discs carry no DoVi record anyway.)
+        // Colorimetry passes through to a description built from bitstream
+        // parameter sets, but the Dolby Vision atoms do not: this container
+        // already failed to describe its bitstream.
         if let parameterSets, !parameterSets.sets.isEmpty {
             switch codecpar.pointee.codec_id {
             case AV_CODEC_ID_HEVC:
@@ -310,11 +307,8 @@ nonisolated enum SampleBufferFactory {
     }
 
     /// The non-square pixel aspect, or nil when square, within 1%, or unknown
-    /// (0/1).
-    ///
-    /// nil keeps square-pixel descriptions unchanged. The 1% tolerance skips
-    /// rounding noise (1744:1745 on a 4K remux); real anamorphic PARs are at
-    /// least 6% off square.
+    /// (0/1). The tolerance skips rounding noise such as 1744:1745. Real
+    /// anamorphic PARs are at least 6% off square.
     static func pixelAspectRatio(_ sar: AVRational) -> (horizontal: Int32, vertical: Int32)? {
         guard sar.num > 0, sar.den > 0 else { return nil }
         // Exact integer form of |num/den - 1| >= 1%.
@@ -400,10 +394,9 @@ nonisolated enum SampleBufferFactory {
     }
 
     /// The AudioSpecificConfig inside the ES descriptor MP4 stores it in
-    /// (ISO/IEC 14496-1, 7.2.6), which is the magic cookie CoreAudio expects
-    /// for AAC and what AVFoundation's own descriptions carry. Handed the
-    /// bare config, the renderer played stereo but took a second and a half
-    /// of 5.1 and never played it, with no error.
+    /// (ISO/IEC 14496-1, 7.2.6), the magic cookie CoreAudio expects for AAC.
+    /// Handed the bare config, the renderer plays stereo but jams on 5.1
+    /// with no error.
     static func aacMagicCookie(audioSpecificConfig: Data, bitRate: Int64) -> Data {
         // The four-byte expandable size, as MP4 muxers write it.
         func descriptor(_ tag: UInt8, _ body: Data) -> Data {
@@ -448,7 +441,7 @@ nonisolated enum SampleBufferFactory {
         case AV_CODEC_ID_AC3, AV_CODEC_ID_EAC3:
             return 1536
         case AV_CODEC_ID_MP3:
-            // MPEG-2/2.5 Layer III carries 576 samples; MPEG-1 carries 1152.
+            // MPEG-2/2.5 Layer III carries 576 samples, MPEG-1 carries 1152.
             return sampleRate > 0 && sampleRate <= 24_000 ? 576 : 1152
         default:
             return nil
@@ -466,7 +459,7 @@ nonisolated enum SampleBufferFactory {
     }
 
     /// EC3SpecificBox (dec3) per ETSI TS 102 366 Annex F, built as FFmpeg's
-    /// mp4 muxer does. One independent substream; 7.1 adds the dependent
+    /// mp4 muxer does. One independent substream. 7.1 adds the dependent
     /// substream's back pair.
     private static func dec3Payload(codecpar: UnsafeMutablePointer<AVCodecParameters>, atmos: Bool) -> Data? {
         let fscod: UInt32 = switch codecpar.pointee.sample_rate {
@@ -616,11 +609,10 @@ nonisolated enum SampleBufferFactory {
             sampleBufferOut: &sampleBuffer
         ) == noErr, let sampleBuffer else { return nil }
 
-        // Frame dependencies. IsDependedOnByOthers = false marks a frame
-        // droppable (absent does not), and lets the renderer drop every
-        // non-reference frame: 67% of one stream, with 10.7% visible loss.
-        // So false is opt-in (debug.markDroppableFrames); by default it is
-        // set true on reference frames only.
+        // IsDependedOnByOthers = false marks a frame droppable (absent does
+        // not), and the renderer then drops non-reference frames visibly. So
+        // false is opt-in (debug.markDroppableFrames), and by default only
+        // reference frames are tagged, true.
         if isVideo,
            let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: true),
            CFArrayGetCount(attachments) > 0 {
@@ -669,8 +661,8 @@ nonisolated enum SampleBufferFactory {
         return first[kCMSampleAttachmentKey_NotSync] as? Bool != true
     }
 
-    /// The payload copied into a CoreMedia-owned block. Read the leak note
-    /// on `AudioDecoder.makeSampleBuffer` before making this a handoff.
+    /// Copies into a CoreMedia-owned block on purpose: a zero-copy handoff
+    /// of decoded audio leaked the whole stream (`AudioDecoder`).
     private static func copiedBlockBuffer(_ data: Data) -> CMBlockBuffer? {
         var blockBuffer: CMBlockBuffer?
         guard CMBlockBufferCreateWithMemoryBlock(

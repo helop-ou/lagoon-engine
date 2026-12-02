@@ -33,7 +33,6 @@ nonisolated final class PlaybackDiagnosticFaultGate: @unchecked Sendable {
         condition.unlock()
     }
 
-    /// Whether the injected jam has the renderer refusing audio now.
     func audioRendererRefuses(passesThrough: Bool) -> Bool {
         condition.lock()
         defer { condition.unlock() }

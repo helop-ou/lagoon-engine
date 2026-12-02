@@ -3,15 +3,14 @@ import Foundation
 /// Bitstreams that delimit NAL units with start codes (Annex B), such as
 /// MPEG-TS from a Blu-ray's m2ts.
 ///
-/// Both must be converted. libavformat hands MPEG-TS extradata over in Annex B;
-/// read as an `hvcC`, `VTDecompressionSessionCreate` refuses it, which looks
+/// Both must be converted. libavformat hands MPEG-TS extradata over in Annex B.
+/// Read as an `hvcC`, `VTDecompressionSessionCreate` refuses it, which looks
 /// like "no hardware decoder" but is a framing mismatch. And VideoToolbox
 /// cannot decode samples carrying start codes.
 nonisolated enum AnnexBStream {
     /// Length-prefix size. Four bytes: a 4K slice NAL outgrows three.
     static let nalUnitHeaderLength: Int32 = 4
 
-    /// Codecs that arrive this way; each reads its NAL type from different bits.
     enum Codec {
         case hevc
         case h264
@@ -97,8 +96,8 @@ nonisolated enum AnnexBStream {
     }
 
     /// The parameter sets for a format description, in decoder order. nil
-    /// unless all are present; the caller then falls back to the container's
-    /// record.
+    /// unless all are present, and the caller then falls back to the
+    /// container's record.
     static func parameterSets(inAnnexB data: Data, codec: Codec) -> [Data]? {
         var found: [UInt8: Data] = [:]
         data.withUnsafeBytes { bytes in

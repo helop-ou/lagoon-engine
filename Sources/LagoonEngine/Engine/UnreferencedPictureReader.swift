@@ -3,8 +3,8 @@ import Foundation
 
 /// Tells pictures no other picture references. A seek lands on the keyframe
 /// before its target, and the pictures in between are decoded only to reach
-/// it. Those nothing references need not be decoded at all: half of the
-/// pictures in F1 S07E01 (HEVC, one temporal layer) are `TRAIL_N`.
+/// it. Those nothing references need not be decoded at all, and in HEVC with
+/// one temporal layer they can be half the pictures (`TRAIL_N`).
 nonisolated struct UnreferencedPictureReader: Sendable {
     let codec: VideoRandomAccessPoint.Codec
     let lengthSize: Int

@@ -10,7 +10,7 @@ nonisolated private let log = Logger(subsystem: "ee.helop.lagoon", category: "do
 nonisolated enum DolbyVisionProfile7Mode: Sendable, Equatable {
     /// Default: convert RPUs to profile 8.1, drop the enhancement layer.
     case convert
-    /// Drop both unit types; the base layer plays as HDR10.
+    /// Drop both unit types: the base layer plays as HDR10.
     case stripToHDR10
 }
 
@@ -40,7 +40,7 @@ nonisolated struct DolbyVisionRewriteStats: Equatable, Sendable {
 ///
 /// Each RPU goes through `dovi_convert_rpu_with_mode(rpu, 2)` (as
 /// `dovi_tool -m 2`). Mode 2, not 4, because it resets a FEL source's mapping
-/// curves to identity; they only make sense with the residual. Type-63 units
+/// curves to identity, which only make sense with the residual. Type-63 units
 /// are dropped. A failed RPU is dropped and counted, never stalls the stream.
 /// One whose CRC32 is wrong never reaches libdovi (`DolbyVisionRPUChecksum`).
 ///
@@ -50,7 +50,7 @@ nonisolated struct DolbyVisionRewriteStats: Equatable, Sendable {
 /// reads as undecodable. Some remuxes lose the metadata of a few frames in
 /// a scene, and a failed conversion leaves the same hole, so such a frame
 /// gets the last converted RPU, as dovi_tool's editor duplicates one.
-/// Runs on the demux queue; `stats` is locked because the HUD reads it.
+/// Runs on the demux queue. `stats` is locked because the HUD reads it.
 nonisolated final class DolbyVisionProfileConverter {
     /// dvvC for the converted stream: profile 8, single layer, level and
     /// version from the container's record.
@@ -224,7 +224,6 @@ nonisolated final class DolbyVisionProfileConverter {
         return .converted(Data(bytes: dataPointer, count: written.pointee.len))
     }
 
-    /// Whether `byteCount` fits a `lengthSize`-byte prefix.
     private static func fits(byteCount: Int, lengthSize: Int) -> Bool {
         byteCount <= (1 << (8 * lengthSize)) - 1
     }

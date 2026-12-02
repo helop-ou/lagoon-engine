@@ -17,7 +17,7 @@ nonisolated struct VideoFrameTimeline {
     /// fps = num/den. The timescale is `num`, so one frame is `den` ticks.
     private let num: Int32
     private let den: Int64
-    /// Previous snapped pts in ticks; nil before the first frame.
+    /// Previous snapped pts in ticks, nil before the first frame.
     private var previousTicks: Int64?
 
     /// nil when the rate can't form a usable grid.

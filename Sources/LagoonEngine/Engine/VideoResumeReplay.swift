@@ -1,7 +1,7 @@
 import CoreMedia
 
 /// Audio a video resume reads again. The container moves back to a keyframe
-/// behind audio already queued; that audio must not play twice, and the
+/// behind audio already queued: that audio must not play twice, and the
 /// rest must follow it without a gap.
 nonisolated enum AudioReplayTrim {
     /// Container stamps re-anchored after a reposition can differ from the

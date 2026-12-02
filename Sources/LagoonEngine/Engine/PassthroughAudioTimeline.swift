@@ -11,11 +11,11 @@ import CoreMedia
 nonisolated struct PassthroughAudioTimeline {
     let sampleRate: Int32
     let framesPerPacket: Int64
-    /// Half a packet: above quantization error (≤ ~2 ms), below a missing
-    /// packet, which must re-anchor or audio stays a packet out of sync.
-    /// (The LPCM path's fixed 50 ms would swallow a missing packet.)
+    /// Half a packet: above quantization error (2 ms at most), below a
+    /// missing packet, which must re-anchor or audio stays a packet out of
+    /// sync. The LPCM path's fixed 50 ms would swallow one.
     private let gapTolerance: Double
-    /// Next packet's position in samples; nil before the first packet.
+    /// Next packet's position in samples, nil before the first packet.
     private var nextSampleTime: Int64?
     /// Tells a rejected overlap apart from the nil before the first timestamp.
     private(set) var lastPacketWasOverlapping = false
@@ -49,7 +49,7 @@ nonisolated struct PassthroughAudioTimeline {
                 if delta < -gapTolerance {
                     // Segmented AAC can repeat boundary packets inside audio
                     // already queued. Re-anchoring back causes an audible cut
-                    // on tvOS, so reject it; a real seek has called reset().
+                    // on tvOS, so reject it. A real seek has called reset().
                     lastPacketWasOverlapping = true
                     lastOverlapSeconds = -delta
                     return nil

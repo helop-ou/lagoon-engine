@@ -5,7 +5,7 @@ import Libavcodec
 /// from it.
 ///
 /// The real decision lives in `FFmpegDemuxer.usesCompressedVideoPath` and
-/// `SoftwareVideoDecoder.supports`; tests pin this table against both.
+/// `SoftwareVideoDecoder.supports`, and tests pin this table against both.
 /// Internal because entries carry `AVCodecID`, which stays out of the public API.
 nonisolated enum EngineCodecSupport {
     enum VideoPath: String {

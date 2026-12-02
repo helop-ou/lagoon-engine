@@ -10,7 +10,6 @@ import Foundation
 /// stalls behind it with no sound.
 nonisolated struct AudioRendererJamDetector: Equatable {
     struct Observation: Equatable {
-        /// Whether the renderer is ready for more.
         var rendererTakesAudio: Bool
         /// Audio waiting in the engine's queue for it.
         var queuedPackets: Int

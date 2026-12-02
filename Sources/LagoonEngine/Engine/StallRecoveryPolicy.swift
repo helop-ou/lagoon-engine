@@ -16,8 +16,8 @@ nonisolated enum PlaybackStarvation: String, Equatable {
 /// Video starvation stops the clock. Audio starvation is only counted.
 ///
 /// **`audioQueue` depth does not measure audio starvation.** The renderer
-/// drains it, so it reads near zero on a healthy title; treating that as a
-/// stall broke every title with audio. Audio uses renderer delivery lead.
+/// drains it, so it reads near zero on a healthy title. Audio uses renderer
+/// delivery lead.
 nonisolated enum PlaybackStarvationPolicy {
     /// How little lead the clock may have over delivered video before the
     /// picture is called starved.
@@ -38,7 +38,7 @@ nonisolated enum PlaybackStarvationPolicy {
         var videoBufferedTo: Double = 0
         var hasAudio = false
         var audioQueueFinished = false
-        /// Nil until the first audio sample reaches the renderer; nothing is
+        /// Nil until the first audio sample reaches the renderer: nothing is
         /// starved before that.
         var audioDeliveryLeadSeconds: Double?
     }
@@ -67,7 +67,7 @@ nonisolated enum PlaybackStarvationPolicy {
 }
 
 /// Pure, so an endless stall is a deterministic test failure. Twelve frames
-/// matches the demuxer's low-water cushion; five seconds allows a normal
+/// matches the demuxer's low-water cushion. Five seconds allows a normal
 /// network refill but stays well below a visibly frozen player.
 nonisolated enum StallRecoveryPolicy {
     static let confirmationDelay: Duration = .seconds(1)

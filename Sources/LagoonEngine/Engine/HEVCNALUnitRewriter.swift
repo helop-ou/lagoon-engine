@@ -4,8 +4,8 @@ import Foundation
 ///
 /// Dolby Vision profile 7 carries its enhancement layer and RPU as NAL types
 /// 63 and 62, which tvOS cannot use. `DolbyVisionProfileConverter` rewrites
-/// the RPU to profile 8.1; `strippingEnhancementLayer` drops both types and
-/// plays the base layer as HDR10.
+/// the RPU to profile 8.1, and `strippingEnhancementLayer` drops both types
+/// and plays the base layer as HDR10.
 nonisolated enum HEVCNALUnitRewriter {
     /// What `rewrite` does with one NAL unit.
     enum Action {

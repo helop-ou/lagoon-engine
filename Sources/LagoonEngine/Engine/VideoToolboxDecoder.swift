@@ -3,8 +3,6 @@ import CoreVideo
 import Foundation
 import VideoToolbox
 
-/// Hardware-decodes the demuxer's compressed video samples.
-///
 /// Given compressed 4K Main10 directly, `AVSampleBufferVideoRenderer` missed
 /// deadlines even with a full queue, so this decodes ahead and hands it
 /// IOSurface-backed frames.
@@ -58,19 +56,17 @@ nonisolated final class VideoToolboxDecoder: @unchecked Sendable {
     private var corruptFrames = PlaybackCorruptFramePolicy.State()
     private var presentationQueue: VideoPresentationOrderQueue<CMSampleBuffer>
     private var session: VTDecompressionSession?
-    /// Six covers common HEVC B-pyramids; a larger container-reported depth
+    /// Six covers common HEVC B-pyramids. A larger container-reported depth
     /// is honoured, up to a bound.
     let reorderDepth: Int
 
-    /// A missing reference drops one access unit, not the session. It is
-    /// common in HEVC preroll after a seek; treating it as fatal aborted
-    /// playable titles after scrubs and track changes.
+    /// A missing reference drops one access unit, not the session: it is
+    /// common in HEVC preroll after a seek.
     var droppedFrameCount: Int {
         stateLock.withLock { recoverableFrameErrorCount }
     }
 
-    /// Pictures dropped as damage in a stream that otherwise decodes; see
-    /// `PlaybackCorruptFramePolicy`.
+    /// Pictures dropped as damage in a stream that otherwise decodes.
     var corruptFrameCount: Int {
         stateLock.withLock { corruptFrames.dropped }
     }
@@ -187,8 +183,8 @@ nonisolated final class VideoToolboxDecoder: @unchecked Sendable {
         )
     }
 
-    /// Submits one access unit. Uses the session callback with temporal
-    /// processing; the per-frame handler API does not promise display order.
+    /// Uses the session callback with temporal processing: the per-frame
+    /// handler API does not promise display order.
     func decode(_ sampleBuffer: CMSampleBuffer) throws {
         guard let session else {
             throw DecoderError.sessionCreation(kVTInvalidSessionErr)
@@ -224,7 +220,7 @@ nonisolated final class VideoToolboxDecoder: @unchecked Sendable {
     /// Emits frames retained for presentation-order processing before EOF.
     func finish() throws {
         guard let session else { return }
-        // Temporal processing may retain frames; finish before waiting.
+        // Temporal processing may retain frames: finish before waiting.
         let finishStatus = VTDecompressionSessionFinishDelayedFrames(session)
         guard finishStatus == noErr else { throw DecoderError.decode(finishStatus) }
         let waitStatus = VTDecompressionSessionWaitForAsynchronousFrames(session)

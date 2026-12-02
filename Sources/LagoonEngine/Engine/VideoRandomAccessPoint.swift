@@ -4,9 +4,9 @@ import Foundation
 /// stricter than the container's keyframe flag.
 ///
 /// In open-GOP H.264, Matroska flags every recovery-point I picture as a key,
-/// and none is an IDR. libavcodec starts on one; `AVSampleBufferVideoRenderer`
-/// fails to decode it after `flush()`, which the ladder reads as
-/// `.undecodable` and transcodes. So the engine asks this, not the flag.
+/// and none is an IDR. libavcodec starts on one, but
+/// `AVSampleBufferVideoRenderer` fails to decode it after `flush()`, which the
+/// ladder reads as `.undecodable` and transcodes.
 nonisolated enum VideoRandomAccessPoint {
     /// Codecs that reach the renderer compressed.
     enum Codec {
@@ -24,7 +24,7 @@ nonisolated enum VideoRandomAccessPoint {
         ///
         /// H.264: IDR (5) only. A recovery-point I picture is a gradual
         /// refresh, which a fresh hardware session will not accept.
-        /// HEVC: BLA (16-18) through CRA (21). VideoToolbox accepts a CRA;
+        /// HEVC: BLA (16-18) through CRA (21). VideoToolbox accepts a CRA.
         /// 22 and 23 are reserved.
         var randomAccessTypes: ClosedRange<UInt8> {
             switch self {
@@ -51,8 +51,7 @@ nonisolated enum VideoRandomAccessPoint {
         }
     }
 
-    /// NAL length prefix width from an `avcC`/`hvcC` record; nil (do not
-    /// filter) when the record is too short.
+    /// nil (do not filter) when the record is too short.
     static func nalLengthSize(configurationRecord record: Data, codec: Codec) -> Int? {
         let index = record.startIndex + codec.nalLengthSizeByte
         guard record.count > codec.nalLengthSizeByte else { return nil }
@@ -85,7 +84,6 @@ nonisolated enum VideoRandomAccessPoint {
         return types.isEmpty ? nil : types
     }
 
-    /// Whether these NAL types can start a decoder.
     static func isDecoderStartPoint(nalTypes: [UInt8], codec: Codec) -> Bool {
         nalTypes.contains { codec.randomAccessTypes.contains($0) }
     }

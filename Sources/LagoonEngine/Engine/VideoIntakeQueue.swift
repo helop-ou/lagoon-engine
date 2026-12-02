@@ -24,7 +24,7 @@ nonisolated enum VideoIntakeItem {
 /// queue resets the engine (seek, teardown) both touch it.
 nonisolated final class VideoIntakeQueue: @unchecked Sendable {
     private let lock = NSLock()
-    // Head-indexed so a pop does not shift the array; compacted in batches.
+    // Head-indexed so a pop does not shift the array. Compacted in batches.
     private var items: [VideoIntakeItem?] = []
     private var head = 0
     private var storedByteCount = 0

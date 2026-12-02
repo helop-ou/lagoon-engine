@@ -16,7 +16,6 @@ nonisolated struct HDRStaticMetadata: Equatable {
 
     var isComplete: Bool { masteringDisplay != nil && contentLight != nil }
 
-    /// These values, with `other`'s where this has none.
     func filled(from other: HDRStaticMetadata) -> HDRStaticMetadata {
         HDRStaticMetadata(
             masteringDisplay: masteringDisplay ?? other.masteringDisplay,

@@ -4,12 +4,10 @@ import Libavutil
 /// AV1 film grain synthesis (AV1 specification 7.18.3), split so the GPU
 /// does the per-pixel part.
 ///
-/// dav1d applies grain on the CPU, about a tenth of a 4K decode, where
-/// software AV1 has no room to spare. Here dav1d exports the parameters
-/// instead, and this builds what every pixel needs from them: the grain
-/// templates, the scaling tables and one random offset per 32x32 block. The
-/// conversion kernel then adds the grain to each source sample. The result
-/// must match dav1d's own output exactly, which `AV1FilmGrainTests` checks.
+/// dav1d's CPU grain costs a tenth of a 4K decode, which software AV1 cannot
+/// spare. So dav1d exports the parameters, this builds the tables from them,
+/// and the conversion kernel adds the grain. The result must match dav1d's
+/// own output exactly, which `AV1FilmGrainTests` checks.
 nonisolated struct AV1FilmGrain {
     static let templateWidth = 82
     static let templateHeight = 73
@@ -65,7 +63,7 @@ nonisolated struct AV1FilmGrain {
     }
 
     let parameters: Parameters
-    /// 73 rows of 82, as are the chroma templates; a subsampled template
+    /// 73 rows of 82, as are the chroma templates. A subsampled template
     /// uses its top left 38x44.
     let lumaGrain: [Int16]
     let cbGrain: [Int16]

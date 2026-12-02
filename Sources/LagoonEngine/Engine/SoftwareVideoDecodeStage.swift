@@ -38,8 +38,8 @@ nonisolated final class SoftwareVideoPacket: @unchecked Sendable {
 /// Runs `SoftwareVideoDecoder` on its own queue so reading and decoding
 /// overlap, which 4K AV1 needs.
 ///
-/// Shaped like `VideoToolboxDecoder`: submit and move on; frames and errors
-/// come back through handlers. The demux loop owns backpressure and counts
+/// Shaped like `VideoToolboxDecoder`: submit and move on, and frames and
+/// errors come back through handlers. The demux loop owns backpressure and counts
 /// `pendingCount` as video already asked for (`DemuxBackpressurePolicy`).
 nonisolated final class SoftwareVideoDecodeStage: @unchecked Sendable {
     typealias OutputHandler = @Sendable (CMSampleBuffer) -> Void
@@ -61,7 +61,7 @@ nonisolated final class SoftwareVideoDecodeStage: @unchecked Sendable {
     private let condition = NSCondition()
     private var mailbox: [SoftwareVideoPacket] = []
     private var inFlight = false
-    /// Bumped by seek and teardown; older work discards its frames.
+    /// Bumped by seek and teardown, so older work discards its frames.
     private var generation: UInt64 = 0
     private var accepting = true
     private var failed = false
@@ -179,7 +179,7 @@ nonisolated final class SoftwareVideoDecodeStage: @unchecked Sendable {
         // Long-lived queue: per-frame Core Media temporaries need a pool.
         autoreleasepool {
             do {
-                // A seek during decode or GPU work makes this frame stale;
+                // A seek during decode or GPU work makes this frame stale:
                 // drop it at delivery.
                 try decoder.decode(packet: packet.packet) { [weak self] frame in
                     guard let self,

@@ -1,7 +1,6 @@
 import Foundation
 
-/// Decisions the engine makes on its own about restarting, starting and
-/// rebuilding. Which delivery rung to try next stays the host's decision.
+// Which delivery rung to try next stays the host's decision.
 
 /// Whether a video decode failure is a verdict on the stream or only on the
 /// point playback restarted from.
@@ -9,7 +8,7 @@ import Foundation
 /// `.undecodable` is expensive and one-way: a reload, lost embedded subtitles
 /// and a server transcode. A failure just after a flush is usually the seek
 /// point, not the stream, so retry once in place (flush, re-seek). One retry
-/// per playback generation; a second failure descends.
+/// per playback generation. A second failure descends.
 nonisolated enum PlaybackRestartPointPolicy {
     /// How close to the flush a failure must be: a B-pyramid of leading
     /// pictures, no more.
@@ -29,11 +28,9 @@ nonisolated enum PlaybackRestartPointPolicy {
 ///
 /// Some files carry pictures VideoToolbox rejects that libavcodec decodes
 /// cleanly, and decoding resumes at the next keyframe. Descending for that is
-/// a reload, a black screen and a server transcode; dropping the run is a
-/// stutter. So once a session has produced pictures on this stream it drops
-/// damaged ones, up to a run too long to be one damaged group of pictures. A
-/// stream that fails from its first pictures, or keeps failing, still reaches
-/// the ladder.
+/// a reload, a black screen and a server transcode, where dropping the run is
+/// a stutter. So once this stream has produced pictures, damaged ones are
+/// dropped, up to a run too long to be one damaged group of pictures.
 ///
 /// The proof belongs to the stream, not the session: a seek, including the
 /// engine's own recovery seeks, keeps it. Until the new session decodes a
@@ -65,7 +62,7 @@ nonisolated enum PlaybackCorruptFramePolicy {
             if cleanSinceDamage >= PlaybackCorruptFramePolicy.recoveryFrames { run = 0 }
         }
 
-        /// True drops the picture; false makes the error a verdict.
+        /// True drops the picture, false makes the error a verdict.
         mutating func absorbsDamagedFrame() -> Bool {
             let limit = decodedSinceReset > 0
                 ? PlaybackCorruptFramePolicy.toleratedRun
@@ -77,7 +74,7 @@ nonisolated enum PlaybackCorruptFramePolicy {
             return true
         }
 
-        /// A new session. The stream stays proven; the run starts over.
+        /// A new session. The stream stays proven and the run starts over.
         mutating func reset() {
             decodedSinceReset = 0
             run = 0
@@ -89,12 +86,11 @@ nonisolated enum PlaybackCorruptFramePolicy {
 /// Whether a picture `AVSampleBufferVideoRenderer` failed to decode is
 /// damage it plays through, or a verdict on the stream.
 ///
-/// On the Apple TV 4K (3rd gen), a damaged H.264 picture made the renderer
-/// post `didFailToDecode` (`-11821`, underlying `-12909`) for it and every
-/// picture depending on it, 18 over 0.7 s. Its status stayed `.rendering`, it
-/// never asked for a flush, and it decoded on from the next keyframe. Taking
-/// the first notification as a verdict threw direct play away for that. So,
-/// as `PlaybackCorruptFramePolicy` does for the engine's own decoder, a frame
+/// On Apple TV 4K (3rd gen), a damaged H.264 picture makes the renderer post
+/// `didFailToDecode` (`-11821`, underlying `-12909`) for it and every picture
+/// depending on it, while its status stays `.rendering`, it never asks for a
+/// flush, and it decodes on from the next keyframe. So, as
+/// `PlaybackCorruptFramePolicy` does for the engine's own decoder, a frame
 /// fault in a stream the renderer has already played is counted, not judged,
 /// up to a run too long to be one damaged group of pictures.
 nonisolated enum PlaybackRendererDamagePolicy {
@@ -112,7 +108,7 @@ nonisolated enum PlaybackRendererDamagePolicy {
         private(set) var dropped = 0
         private var lastFailureSeconds: Double?
 
-        /// True plays through the failed picture; false makes it a verdict.
+        /// True plays through the failed picture, false makes it a verdict.
         mutating func absorbs(refusedSeconds: Double?, samplesSinceFlush: Int) -> Bool {
             if samplesSinceFlush >= PlaybackRendererDamagePolicy.proofSamples { proven = true }
             guard proven else { return false }
@@ -151,8 +147,8 @@ nonisolated enum PlaybackRendererStartPolicy {
 }
 
 /// What to do about a VideoToolbox *session* fault (`kVTInvalidSessionErr`
-/// and siblings). The system reclaimed the session; the samples were never
-/// judged, so this must not descend the ladder on its own. A rebuild is
+/// and siblings). The system reclaimed the session and never judged the
+/// samples, so this must not descend the ladder on its own. A rebuild is
 /// spent per fault burst: once the rebuilt session has decoded
 /// `provenFrames` pictures, a later fault earns another. Only an immediate
 /// repeat descends, and in the background not even that: video waits for
@@ -163,11 +159,11 @@ nonisolated enum PlaybackDecodeSessionPolicy {
     static let provenFrames = 48
 
     enum Resolution: Equatable {
-        /// Playback is already over; the fault is its echo.
+        /// Playback is already over: the fault is its echo.
         case tooLate
-        /// Video is suspended; the resume seek builds a fresh session.
+        /// Video is suspended: the resume seek builds a fresh session.
         case ignore
-        /// A rebuild is under way; other samples report the same fault.
+        /// A rebuild is under way, and other samples report the same fault.
         case alreadyRecovering
         /// Seek to the current position, which makes a new session.
         case rebuild

@@ -5,20 +5,17 @@ import Libavcodec
 import Libavformat
 import Libavutil
 
-// Thin wrapper over libavformat. Call only on the engine's demux queue;
-// nothing here is thread-safe. FFmpeg sentinels are redefined below because
-// their macros do not import.
 /// Where a container's timeline begins.
 ///
-/// MPEG-TS can start anywhere (one Blu-ray starts at 4198 s), but everything
-/// above the demuxer expects zero, so the origin is subtracted from every
-/// packet and added back onto every seek.
+/// MPEG-TS can start anywhere, but everything above the demuxer expects
+/// zero, so the origin is subtracted from every packet and added back onto
+/// every seek.
 nonisolated enum ContainerTimeline {
     /// AV_TIME_BASE, the unit `AVFormatContext.start_time` is expressed in.
     static let microsecondsPerSecond = 1_000_000.0
 
     /// How much to take off a stream's timestamps, in its own time base.
-    /// None when a damaged start is beyond what that time base holds.
+    /// Zero when a damaged start is beyond what that time base holds.
     static func startOffset(startTime: Int64, timeBase: AVRational) -> Int64 {
         guard startTime != Int64.min, startTime > 0,
               timeBase.den > 0, timeBase.num > 0 else { return 0 }
@@ -34,6 +31,7 @@ nonisolated enum ContainerTimeline {
     }
 }
 
+// FFmpeg's macros do not import, so their values are redefined here.
 nonisolated private let avNoPTS = Int64.min // AV_NOPTS_VALUE
 nonisolated private let avTimeBase = 1_000_000.0 // AV_TIME_BASE
 nonisolated private let seekBackwardFlag: Int32 = 1 // AVSEEK_FLAG_BACKWARD
@@ -58,7 +56,6 @@ nonisolated enum DemuxError: LocalizedError {
         }
     }
 
-    /// Stage and AVERROR for the diagnostic report.
     var diagnosticDetail: PlaybackFailureDetail {
         switch self {
         case .openFailed(_, let code):
@@ -70,8 +67,7 @@ nonisolated enum DemuxError: LocalizedError {
         }
     }
 
-    /// Open and seek failures are delivery problems (a remux may fix them);
-    /// an unsupported codec is not.
+    /// A remux may fix an open or seek failure.
     var cause: PlaybackEngineFailure.Cause {
         switch self {
         case .openFailed, .seekFailed: .delivery
@@ -85,14 +81,10 @@ nonisolated enum DemuxError: LocalizedError {
 /// AC-3 alongside software-decoded video: passed through, it interrupted
 /// audio and grew memory on tvOS.
 ///
-/// AAC without a codec configuration: ADTS, as MPEG-TS carries it, with a
-/// seven-byte header on every frame and no AudioSpecificConfig. Handed to
-/// CoreAudio as raw AAC it never played, and the clock waited on it: an
-/// MPEG-TS recording stalled at its first second, buffering, with no error.
-/// Decoded here it plays, and follows the stereo and 5.1 changes broadcast
-/// streams make mid-way, which a passthrough format fixed at open cannot.
-///
-/// Everything else keeps passthrough.
+/// AAC without a codec configuration (ADTS, as MPEG-TS carries it): CoreAudio
+/// never plays it raw, and the clock stalls waiting on it with no error.
+/// Decoded here, it also follows broadcast streams' mid-way switches between
+/// stereo and 5.1, which a passthrough format fixed at open cannot.
 nonisolated enum AudioDecodePolicy {
     static func requiresLocalPCM(codecID: AVCodecID, softwareVideoDecoded: Bool, hasCodecConfiguration: Bool = true) -> Bool {
         if codecID == AV_CODEC_ID_AAC, !hasCodecConfiguration { return true }
@@ -100,7 +92,6 @@ nonisolated enum AudioDecodePolicy {
     }
 }
 
-/// One demuxed stream with everything the render pipeline needs.
 nonisolated struct DemuxedStream {
     let streamIndex: Int32
     let codecName: String
@@ -113,10 +104,11 @@ nonisolated struct DemuxedStream {
     let formatDescription: CMFormatDescription?
     /// Seconds, for audio packets that arrive without a duration.
     let fallbackPacketDuration: Double
-    /// Video reorder depth from libavformat; zero when there is none.
+    /// Video reorder depth from libavformat, zero when there is none.
     let videoReorderDepth: Int
 }
 
+// Call only on the engine's demux queue: nothing here is thread-safe.
 nonisolated final class FFmpegDemuxer {
     enum ReadResult {
         case video(CMSampleBuffer)
@@ -144,7 +136,7 @@ nonisolated final class FFmpegDemuxer {
     /// Cues is seeked from a cluster near the target instead. Internal for
     /// tests.
     var seekReadDeadline: Duration = .seconds(8)
-    /// Bytes read per look for a cluster; ffmpeg and mkvmerge start one at
+    /// Bytes read per look for a cluster. ffmpeg and mkvmerge start one at
     /// least every 5 s or 5 MiB. Internal for tests.
     var clusterSearchWindow = 1 * 1_024 * 1_024
     /// Set once a seek ran out of time: later seeks start from a cluster.
@@ -182,16 +174,15 @@ nonisolated final class FFmpegDemuxer {
     /// libavformat fetches a rendition's segments inside the audio and video
     /// read, so one the server is slow to produce stalls playback.
     private(set) var unreadSubtitleStreamIndices: Set<Int32> = []
-    // Sample-exact timing for passthrough audio; see `PassthroughAudioTimeline`.
     private var passthroughTimelines: [Int32: PassthroughAudioTimeline] = [:]
     /// Every stream that can pass through, kept while shaping decodes it, so
     /// turning shaping off goes back to passthrough without a reopen.
     private var passthroughFormats: [Int32: CMFormatDescription] = [:]
-    /// Applied to every audio decoder; while active, passthrough streams
+    /// Applied to every audio decoder. While active, passthrough streams
     /// decode too. Survives `close`, so a reopen keeps it.
     private(set) var audioShaping = AudioShaping.off
-    /// Fault injection for the regression suite: see
-    /// `SampleBufferFactory.audioFormatDescription`.
+    /// Fault injection for the regression suite: AAC described with its bare
+    /// AudioSpecificConfig, which makes a real renderer fail or jam.
     var describesAACWithBareConfig = false
     /// Fault injection for the regression suite: a track asked to decode
     /// here gets no decoder and stays compressed.
@@ -201,17 +192,17 @@ nonisolated final class FFmpegDemuxer {
     private(set) var locallyDecodedAudio: Set<Int32> = []
     // Removes Matroska's millisecond quantization from video PTS.
     private var videoTimeline: VideoFrameTimeline?
-    // Rebuilds H.264 presentation order a container lost; see `H264PresentationOrder`.
+    // Rebuilds H.264 presentation order a container lost.
     private var presentationOrder: H264PresentationOrder<UnsafeMutablePointer<AVPacket>>?
     private var pictureOrderReader: H264PictureOrderReader?
     /// Video packets whose timestamp is settled, waiting to go out.
     private var settledVideoPackets: [UnsafeMutablePointer<AVPacket>] = []
-    // Closed captions in the video stream; see `ClosedCaptionTrack`.
+    // Closed captions carried inside the video stream.
     private var closedCaptionCodec: ClosedCaptionExtractor.Codec?
     private var closedCaptionNALLengthSize: Int?
     private var closedCaptions: ClosedCaptionTrack?
     private var pendingCaptionEvents: [SubtitleEvent] = []
-    // Every subtitle packet read this session; see `SubtitlePacketStore`.
+    // Every subtitle packet read this session.
     private var subtitlePackets = SubtitlePacketStore()
     private var selectedSubtitleStreamIndex: Int32 = -1
     /// The last packet a replay decoded, per stream, so the same packets read
@@ -240,12 +231,12 @@ nonisolated final class FFmpegDemuxer {
     /// How far into the stream probing it read, or zero without a byte
     /// stream of its own (HLS).
     private(set) var probedBytes: Int64 = 0
-    /// Armed by the open-time gate in `.convert` mode; demux-queue use only.
+    /// Armed by the open-time gate in `.convert` mode. Demux-queue use only.
     private var profile7Converter: DolbyVisionProfileConverter?
     /// Native profile 5 or 8: frames without an RPU get the previous one.
     private var rpuRepeater: DolbyVisionRPURepeater?
-    /// Marks disposable frames droppable; see the attachment comment in
-    /// `SampleBufferFactory.sampleBuffer`. Set before `open`.
+    /// Marks disposable frames droppable, which lets the renderer drop them
+    /// visibly. Set before `open`.
     var markDroppableFrames = false
     /// Non-nil when a Dolby Vision rewrite is armed: profile 7, or the RPU
     /// repeat for 5 and 8. Demux queue only.
@@ -281,9 +272,9 @@ nonisolated final class FFmpegDemuxer {
         return stripStats
     }
 
-    /// Audio packets `PassthroughAudioTimeline` rejected as overlapping; the
+    /// Audio packets `PassthroughAudioTimeline` rejected as overlapping, the
     /// only place this loss is visible. A worst overlap under one packet is a
-    /// boundary repeat; far above is a real jump being muted.
+    /// boundary repeat. Far above that, a real jump is being muted.
     var audioPacketDropStats: (packets: Int, worstOverlapSeconds: Double, packetSeconds: Double)? {
         audioDropLock.lock()
         defer { audioDropLock.unlock() }
@@ -300,7 +291,7 @@ nonisolated final class FFmpegDemuxer {
     private(set) var audioStreams: [DemuxedStream] = []
     private(set) var subtitleStreams: [DemuxedStream] = []
     private(set) var durationSeconds: Double = 0
-    /// Best-guess frame rate for display matching; 0 when unknown.
+    /// Best-guess frame rate for display matching, 0 when unknown.
     private(set) var videoFrameRate: Double = 0
     /// Pictures a second as the renderer receives them: the field rate when
     /// the software decoder deinterlaces at field rate.
@@ -354,10 +345,10 @@ nonisolated final class FFmpegDemuxer {
     /// software. AV1 is settled per stream at session creation, and so is
     /// VP9 where the device decodes it in hardware.
     ///
-    /// Interlaced H.264 goes to software, the only path with a deinterlacer;
-    /// VideoToolbox would comb on motion. So does H.264 outside the hardware's
-    /// profiles, 10-bit, 4:2:2 or 4:4:4, which no Apple hardware decoder
-    /// accepts, and VP9 outside 4:2:0. HEVC has no software route.
+    /// Interlaced H.264 goes to software, the only path with a deinterlacer,
+    /// since VideoToolbox would comb on motion. So does H.264 outside the
+    /// hardware's profiles, 10-bit, 4:2:2 or 4:4:4, which no Apple hardware
+    /// decoder accepts, and VP9 outside 4:2:0. HEVC has no software route.
     static func usesCompressedVideoPath(
         codecID: AVCodecID,
         capabilities: PlaybackCapabilities,
@@ -389,11 +380,8 @@ nonisolated final class FFmpegDemuxer {
         }
     }
 
-    /// Whether an H.264 stream is 10-bit (High 10). Read from what the probe
-    /// parsed out of the SPS, not from a container label, so a stream whose
-    /// metadata says nothing is still caught: the pixel format, else the
-    /// sample depth, else the profile. Unknown counts as 8-bit, so H.264 is
-    /// not taken off hardware for nothing.
+    /// Whether an H.264 stream is 10-bit, read from the probed SPS rather
+    /// than a container label, which may say nothing. Unknown counts as 8-bit.
     static func isHighBitDepthH264(
         profile: Int32,
         pixelFormat: AVPixelFormat,
@@ -448,10 +436,9 @@ nonisolated final class FFmpegDemuxer {
         return header.contains("[Script Info]") ? header : nil
     }
 
-    /// What the attached fonts may add up to. Each is held here and again
-    /// inside every libass library made from them, on top of FFmpeg's copy
-    /// in the stream's extradata; a font past the budget is skipped, and a
-    /// script naming it falls back to CoreText.
+    /// Bytes the attached fonts may add up to. Each is held here, in FFmpeg's
+    /// extradata and in every libass library made from them. A font past the
+    /// budget is skipped, and a script naming it falls back to CoreText.
     static let subtitleFontBudget = 64 << 20
 
     static func fits(_ font: SubtitleFontAttachment, besides kept: [SubtitleFontAttachment]) -> Bool {
@@ -507,14 +494,13 @@ nonisolated final class FFmpegDemuxer {
 
     /// The rate to snap timestamps to and ask the display for.
     ///
-    /// Some Matroska muxers write the default frame duration rounded to the
-    /// millisecond, so 23.976 fps is declared as 42 ms, 23.81 fps, and
-    /// FFmpeg's guess trusts it. The display refuses a 23.81 Hz mode and
-    /// stays at 60 Hz, and the frame grid drifts off the real stamps. When a
-    /// whole-millisecond duration on a 1 ms time base is what a standard
-    /// rate rounds to, and the frame count and duration statistics mkvmerge
-    /// writes agree with that rate, the standard rate wins. Without the
-    /// statistics nothing tells 23.976 from 24, so the guess stands.
+    /// Some Matroska muxers round the default frame duration to the
+    /// millisecond, declaring 23.976 fps as 42 ms (23.81 fps). The display
+    /// refuses that mode and the frame grid drifts off the real stamps. When
+    /// a standard rate rounds to that duration on a 1 ms time base, and
+    /// mkvmerge's frame count and duration statistics agree with it, the
+    /// standard rate wins. Without the statistics, 23.976 and 24 look the
+    /// same, so the guess stands.
     static func correctedFrameRate(
         guessed: AVRational,
         timeBase: AVRational,
@@ -530,7 +516,7 @@ nonisolated final class FFmpegDemuxer {
             return guessed
         }
         let measured = frameCount / duration
-        // 23.976 and 24 differ by 0.1%; the tolerance must stay under half that.
+        // 23.976 and 24 differ by 0.1%: the tolerance must stay under half that.
         let match = standardFrameRates
             .map { (rate: $0, fps: Double($0.num) / Double($0.den)) }
             .filter { (1000 / $0.fps).rounded() == declaredMilliseconds.rounded() }
@@ -638,7 +624,7 @@ nonisolated final class FFmpegDemuxer {
             opaque: Unmanaged.passUnretained(self).toOpaque()
         )
         // Every http(s) open, including HLS children, goes through this
-        // transport; libavformat has no network stack. With a custom `pb`
+        // transport: libavformat has no network stack. With a custom `pb`
         // below, the root never calls io_open.
         let transport = FFmpegNetworkTransport(
             isInterrupted: { [weak self] in self?.isInterrupted ?? true },
@@ -657,8 +643,6 @@ nonisolated final class FFmpegDemuxer {
         disc: DiscPlaybackRequest?
     ) throws {
         if let disc, let cacheScope = cacheSession?.directScope {
-            // Mount the disc image, pick the title, and hand libavformat its
-            // clips end to end. Failures here are delivery failures.
             do {
                 let volume = try UDFVolume(
                     source: PlaybackCacheDiscSource(source: cacheScope),
@@ -686,7 +670,6 @@ nonisolated final class FFmpegDemuxer {
         }
     }
 
-    /// Opens the input and probes its streams; returns the opened context.
     private func openInput(url: String) throws -> UnsafeMutablePointer<AVFormatContext> {
         // Without FFmpeg's HTTP protocol, persistent HLS connections leak one
         // AVIOContext per segment. Off, hls.c closes each via io_close2.
@@ -803,8 +786,8 @@ nonisolated final class FFmpegDemuxer {
         }
     }
 
-    /// The stream indexes of the program holding the chosen video; empty when
-    /// no program does.
+    /// The stream indexes of the program holding the chosen video, or empty
+    /// when no program does.
     private func hlsProgramStreams(
         _ ctx: UnsafeMutablePointer<AVFormatContext>,
         containing bestVideo: Int32
@@ -860,7 +843,7 @@ nonisolated final class FFmpegDemuxer {
             && (videoPar.pointee.codec_id != AV_CODEC_ID_VP9 || routesVP9ToVideoToolbox)
         // Catch missing or Annex B parameter sets before building the
         // description: it builds either way and only the decoder refuses,
-        // looking like "no hardware decoder". See `AnnexBStream`.
+        // looking like "no hardware decoder".
         let annexBParameterSets = usesCompressedVideo
             ? annexBParameterSets(codecpar: videoPar)
             : nil
@@ -976,15 +959,13 @@ nonisolated final class FFmpegDemuxer {
     }
 
     /// Sets up the profile 7 converter or the RPU repeater when the stream
-    /// needs one; returns the record that overrides the description's
-    /// Dolby Vision configuration, if any.
+    /// needs one. Returns the record that overrides the description's Dolby
+    /// Vision configuration, if any.
     private func configureDolbyVisionRewrite(
         videoPar: UnsafeMutablePointer<AVCodecParameters>,
         filterNALLengthSize: Int?,
         firstRPU: DolbyVisionRecordPolicy.FirstRPU?
     ) -> AVDOVIDecoderConfigurationRecord? {
-        // Dolby Vision profile 7: convert to 8.1 or strip to HDR10 (see
-        // `DolbyVisionProfileConverter`). Needs a known NAL length size.
         var dolbyVisionOverride: AVDOVIDecoderConfigurationRecord?
         if videoPar.pointee.codec_id == AV_CODEC_ID_HEVC,
            let dovi = SampleBufferFactory.doviConfiguration(codecpar: videoPar),
@@ -1100,8 +1081,6 @@ nonisolated final class FFmpegDemuxer {
         }
     }
 
-    /// Describes the audio and subtitle streams, collects font attachments,
-    /// and discards every stream that is not read.
     private func configureOtherStreams(
         _ ctx: UnsafeMutablePointer<AVFormatContext>,
         bestVideo: Int32,
@@ -1150,8 +1129,6 @@ nonisolated final class FFmpegDemuxer {
         par: UnsafeMutablePointer<AVCodecParameters>,
         index: Int
     ) {
-        // Passthrough codecs stay compressed; the rest decode to
-        // LPCM. Only codecs FFmpeg cannot decode are dropped.
         var description: CMFormatDescription?
         var fallbackDuration: Double = 0
         if Self.audioDisabledForDiagnostics {
@@ -1276,7 +1253,7 @@ nonisolated final class FFmpegDemuxer {
         }
     }
 
-    /// Demuxes only the chosen audio stream; libavformat discards the rest.
+    /// Demuxes only the chosen audio stream: libavformat discards the rest.
     func selectAudio(streamIndex: Int32?) {
         guard let ctx = formatContext else { return }
         selectedAudioStreamIndex = streamIndex ?? -1
@@ -1293,11 +1270,10 @@ nonisolated final class FFmpegDemuxer {
             discarded ? AVDISCARD_ALL : AVDISCARD_DEFAULT
     }
 
-    /// The same for embedded subtitles; nil when off or external. Text
-    /// streams stay on whatever is selected.
-    /// A bitmap stream chosen at `seconds` returns its stored events from a
-    /// little before it, so the line on screen shows without a re-demux. A
-    /// text stream's recent lines come from the engine's backlog instead.
+    /// Nil when subtitles are off or external. Text streams are read whatever
+    /// is selected. A bitmap stream chosen at `seconds` returns its stored
+    /// events from a little before it, so the line on screen shows without a
+    /// re-demux. A text stream's recent lines come from the engine's backlog.
     @discardableResult
     func selectSubtitle(streamIndex: Int32?, at seconds: Double? = nil) -> [SubtitleEvent] {
         guard let ctx = formatContext else { return [] }
@@ -1351,8 +1327,8 @@ nonisolated final class FFmpegDemuxer {
     /// video access unit, so this only covers interleaved audio before it.
     private static let parameterSetProbeLimit = 64
 
-    /// Parameter sets from a start-code delimited record (MPEG-TS); nil for
-    /// length-prefixed containers.
+    /// Parameter sets from a start-code delimited record (MPEG-TS), or nil
+    /// for length-prefixed containers.
     private func annexBParameterSets(
         codecpar: UnsafeMutablePointer<AVCodecParameters>
     ) -> SampleBufferFactory.BitstreamParameterSets? {
@@ -1421,8 +1397,7 @@ nonisolated final class FFmpegDemuxer {
 
     /// What libdovi reads from the stream's first RPU, when
     /// `DolbyVisionRecordPolicy` cannot trust the record without it. Rewinds
-    /// afterwards, as `harvestedHEVCParameterSets` does. nil (no reads)
-    /// otherwise.
+    /// afterwards. nil (no reads) otherwise.
     private func firstDolbyVisionRPU(
         ctx: UnsafeMutablePointer<AVFormatContext>,
         streamIndex: Int32,
@@ -1507,8 +1482,6 @@ nonisolated final class FFmpegDemuxer {
         readAhead.removeAll()
     }
 
-    /// Walks one length-prefixed packet, keeping the first of each
-    /// parameter-set NAL it finds.
     private static func collectParameterSets(
         from payload: UnsafeRawBufferPointer,
         lengthSize: Int,
@@ -1544,9 +1517,6 @@ nonisolated final class FFmpegDemuxer {
             seconds * Double(videoTimeBase.den) / Double(max(videoTimeBase.num, 1))
         ) + (streamStartOffsets[videoStreamIndex] ?? 0)
         freeReadAhead()
-        // `avformat_seek_file` moves split HLS audio and video together; the
-        // legacy seek could leave them apart. max_ts = target asks for the
-        // keyframe at or before it.
         try Self.validateSeekStatus(repositionWithinDeadline(ctx, to: timestamp, seconds: seconds))
         // A container with no index may land on any packet.
         alignLandingToKeyframe(ctx, target: timestamp)
@@ -1586,11 +1556,10 @@ nonisolated final class FFmpegDemuxer {
         }
     }
 
-    /// A seek that cannot read a Matroska file up to its target. Without
-    /// Cues the demuxer does, so once a seek runs past `seekReadDeadline` it
-    /// is retried from a cluster near the target, and so is every later one.
-    /// One that still runs out of time fails, rather than land wherever the
-    /// demuxer got to. Other formats seek as before.
+    /// Without Cues, a Matroska seek reads its way to the target. Once one
+    /// runs past `seekReadDeadline`, it and every later seek start from a
+    /// cluster near the target. One that still runs out of time fails rather
+    /// than land wherever the demuxer got to. Other formats seek unbounded.
     private func repositionWithinDeadline(
         _ ctx: UnsafeMutablePointer<AVFormatContext>,
         to timestamp: Int64,
@@ -1658,14 +1627,15 @@ nonisolated final class FFmpegDemuxer {
         return true
     }
 
-    /// `avformat_seek_file`, falling back to `av_seek_frame` for demuxers
-    /// without it.
+    /// `avformat_seek_file`, which moves split HLS audio and video together,
+    /// falling back to `av_seek_frame` for demuxers without it. A max_ts of
+    /// the target asks for the keyframe at or before it.
     private func reposition(_ ctx: UnsafeMutablePointer<AVFormatContext>, to timestamp: Int64) -> Int32 {
         let status = avformat_seek_file(ctx, videoStreamIndex, Int64.min, timestamp, timestamp, 0)
         return status < 0 ? av_seek_frame(ctx, videoStreamIndex, timestamp, seekBackwardFlag) : status
     }
 
-    /// Seconds a mid-GOP landing searches back for its keyframe; widened
+    /// Seconds a mid-GOP landing searches back for its keyframe, widened
     /// once for long GOPs.
     private static let landingSearchWindows: [Double] = [8, 24]
     /// Packets one search pass may read, in case timestamps never reach the
@@ -1679,13 +1649,11 @@ nonisolated final class FFmpegDemuxer {
 
     /// Walks a mid-GOP seek back to the last keyframe at or before the target.
     ///
-    /// MPEG-TS has no index, so the binary search often lands mid-GOP. The
-    /// renderer then fails the first sample (-8969), which the ladder reads
-    /// as `.undecodable`.
-    ///
-    /// *At or before*: `PlaybackClockAnchor` holds the clock at the target and
-    /// the audio floor drops the run-in, so early costs a decode burst where
-    /// late would skip content.
+    /// MPEG-TS has no index, so the binary search often lands mid-GOP, and
+    /// the renderer fails the first sample (-8969), which the ladder reads as
+    /// `.undecodable`. Early is safe: `PlaybackClockAnchor` holds the clock
+    /// at the target and the audio floor drops the run-in, where late would
+    /// skip content.
     ///
     /// Seekable byte streams only. `AVFMT_NOFILE` demuxers fetch their own
     /// media, and HLS lands on segment boundaries, which are keyframes.
@@ -1738,7 +1706,7 @@ nonisolated final class FFmpegDemuxer {
 
     /// The decode stamp of the last video keyframe presented at or before
     /// `target`, reading forward from the cursor. Presentation time decides
-    /// "early enough"; decode time is returned because an unindexed seek
+    /// "early enough". Decode time is returned because an unindexed seek
     /// compares decode stamps. The post-seek filter still handles open GOPs.
     private func lastKeyframe(
         _ ctx: UnsafeMutablePointer<AVFormatContext>,
@@ -1836,7 +1804,7 @@ nonisolated final class FFmpegDemuxer {
         case idle
         /// The next video packet is where the decoder restarts.
         case awaitingAnchor
-        /// Landed mid-GOP; dropping until a start point.
+        /// Landed mid-GOP, dropping until a start point.
         case droppingToKeyframe(dropped: Int)
         /// Landed on an *open* GOP keyframe. Pictures after it in decode
         /// order but presented before it reference the flushed GOP.
@@ -2006,7 +1974,7 @@ nonisolated final class FFmpegDemuxer {
         if case .drop = postSeekVideoDecision(packet: packet, payload: strippedPayload) {
             return .skipped
         }
-        // Snap pts to the frame grid; dts stays the container's.
+        // Snap pts to the frame grid. dts stays the container's.
         var timing: CMSampleTimingInfo?
         if videoTimeline != nil, packet.pointee.pts != avNoPTS {
             let containerSeconds = Double(packet.pointee.pts)
@@ -2151,7 +2119,7 @@ nonisolated final class FFmpegDemuxer {
         if let audio = audioStreams.first(where: { $0.streamIndex == streamIndex }),
            let description = passthroughFormats[streamIndex],
            let timeBase = audioTimeBases[streamIndex] {
-            // Sample-exact pts; the container stamp only anchors the chain.
+            // Sample-exact pts: the container stamp only anchors the chain.
             let ptsValue = packet.pointee.pts != avNoPTS ? packet.pointee.pts : packet.pointee.dts
             let containerSeconds: Double? = ptsValue == avNoPTS
                 ? nil

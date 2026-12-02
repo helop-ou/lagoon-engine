@@ -8,15 +8,15 @@ import Observation
 /// FFmpeg's types out of the host's build.
 @MainActor
 public protocol PlayerEngine: AnyObject, Observable {
-    /// Playback position in seconds. Jumps as soon as a seek is asked for; use
-    /// `clockPosition` for what is actually presented.
+    /// Playback position in seconds. Jumps as soon as a seek is asked for:
+    /// `clockPosition` is what is actually presented.
     var timePosition: Double { get }
     /// The synchronizer's clock. Unlike `timePosition`, it moves only once the
     /// clock is anchored, so it is where playback *is*.
     var clockPosition: Double { get }
     /// How long the media is, in seconds. Zero until the container says.
     var duration: Double { get }
-    /// Whether the viewer has paused. A stall is not a pause; see `isBuffering`.
+    /// Whether the viewer has paused. A stall is not a pause: see `isBuffering`.
     var isPaused: Bool { get }
     /// Whether playback is stopped waiting for data rather than for the viewer.
     var isBuffering: Bool { get }
@@ -34,20 +34,20 @@ public protocol PlayerEngine: AnyObject, Observable {
     var videoSize: CGSize? { get }
     /// Every audio track the container offers, in the order it lists them.
     var audioTracks: [PlayerTrack] { get }
-    /// Diagnostic label for the audio renderer input; not a codec name.
+    /// Diagnostic label for the audio renderer input, not a codec name.
     var audioOutputPathDiagnostic: String { get }
     /// Diagnostic label for the video path: "compressed", "videotoolbox",
     /// or a software mode such as "gpu-sdr-linear".
     var videoOutputPathDiagnostic: String { get }
     /// Request-block callbacks that found nothing to give. Should stay near
-    /// zero; a runaway count is a busy loop burning half a core.
+    /// zero. A runaway count is a busy loop burning half a core.
     var idleRequestCallbacks: Int { get }
     /// Audio starvations, measured from the last sample enqueued to the
     /// renderer (the engine's own queue is normally empty).
     var audioStarvationCount: Int { get }
     /// Stalls confirmed as audio-caused, a subset of `stallCount`.
     var audioStallCount: Int { get }
-    /// Whether audio starvation triggers buffering. Off by default; read once
+    /// Whether audio starvation triggers buffering. Off by default. Read once
     /// at creation.
     var buffersOnAudioStarvation: Bool { get }
     /// Audio buffered ahead of the clock. Near zero means audio is starving.
@@ -55,16 +55,16 @@ public protocol PlayerEngine: AnyObject, Observable {
     /// Whether the audio renderer has enough to start without stuttering.
     var audioRendererReadyForPlayback: Bool { get }
     #if DEBUG
-    /// Fault injection for tests; false in normal use.
+    /// Fault injection for tests, false in normal use.
     var audioDeliverySuspendedForDiagnostics: Bool { get }
-    /// Whether delivery to the demuxer is held. Test hook; false in normal use.
+    /// Whether delivery to the demuxer is held. Test hook, false in normal use.
     var demuxDeliverySuspendedForDiagnostics: Bool { get }
     #endif
     /// Decoded video frames waiting to be shown.
     var videoQueueCountDiagnostic: Int { get }
     /// The largest that backlog has been during this playback.
     var maximumVideoBacklogDiagnostic: Int { get }
-    /// The backlog cap; at it, the demuxer waits.
+    /// The backlog cap. At it, the demuxer waits.
     var videoQueueHardLimitDiagnostic: Int { get }
     /// Compressed video read ahead of the decoded limit to reach audio.
     var videoIntakeCountDiagnostic: Int { get }
@@ -79,13 +79,13 @@ public protocol PlayerEngine: AnyObject, Observable {
     var subtitleSelectionRevision: Int { get }
     /// The subtitle text on screen now, or nil when no cue is active.
     var currentSubtitleText: String? { get }
-    /// Positioned text cues. Plain subtitles use one bottom-centre cue;
+    /// Positioned text cues. Plain subtitles use one bottom-centre cue.
     /// ASS/SSA can place several with inline formatting.
     var currentSubtitleCues: [SubtitleTextCue] { get }
     var currentSubtitleImages: [SubtitleImage] { get }
-    /// Seconds; positive delays audio relative to video.
+    /// Seconds. Positive delays audio relative to video.
     var audioDelay: Double { get }
-    /// Seconds; positive shows subtitles later. Text, bitmap and styled
+    /// Seconds. Positive shows subtitles later. Text, bitmap and styled
     /// tracks all move.
     var subtitleOffset: Double { get }
     var audioShaping: AudioShaping { get }
@@ -105,7 +105,7 @@ public protocol PlayerEngine: AnyObject, Observable {
     func seek(by seconds: Double)
     /// Absolute seek, clamped. Both seeks move `timePosition` at once.
     func seek(to seconds: Double)
-    /// nil turns the stream off (subtitles); audio pickers shouldn't pass nil.
+    /// nil turns the stream off. Audio pickers shouldn't pass nil.
     func selectAudioTrack(id: Int?)
     func selectSubtitleTrack(id: Int?)
     func retrySubtitleLoad()
@@ -129,7 +129,7 @@ public protocol PlayerEngine: AnyObject, Observable {
     /// rather than failing playback.
     func setHostInBackground(_ background: Bool)
     /// Starts or resumes so the current position is presented exactly at
-    /// `hostTime` on `CMClockGetHostTimeClock()`; a past time starts now.
+    /// `hostTime` on `CMClockGetHostTimeClock()`. A past time starts now.
     /// For group playback, where members agree on one instant.
     func play(atHostTime hostTime: CMTime)
     /// A sync-correction multiplier on top of `rate`, which it leaves
@@ -272,9 +272,8 @@ public nonisolated struct PlayerTrack: Identifiable, Equatable {
     /// That track joins `subtitleTracks` only once the first caption is
     /// read, which can be well after playback starts.
     public static let closedCaptionsEngineID = 1_000_000
-    /// Whether this is audio or subtitles.
     public let kind: Kind
-    /// What to show a viewer; already disambiguated.
+    /// What to show a viewer, already disambiguated.
     public let displayName: String
     /// Whether this track is the one currently playing.
     public let isSelected: Bool

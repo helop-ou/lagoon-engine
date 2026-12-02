@@ -56,7 +56,6 @@ nonisolated final class GPUDeliverySequencer: @unchecked Sendable {
             delivering = false
             condition.unlock()
         }
-        // The body never runs under the lock.
         while let next = held.removeValue(forKey: nextToDeliver) {
             nextToDeliver += 1
             condition.unlock()
@@ -67,8 +66,8 @@ nonisolated final class GPUDeliverySequencer: @unchecked Sendable {
         }
     }
 
-    /// Waits until nothing is outstanding; returns whether it drained. Bounded
-    /// so a GPU that never answers cannot wedge a seek or teardown.
+    /// Bounded so a GPU that never answers cannot wedge a seek or teardown.
+    /// Returns false on timeout.
     @discardableResult
     func waitUntilDrained(timeout: TimeInterval) -> Bool {
         condition.lock()

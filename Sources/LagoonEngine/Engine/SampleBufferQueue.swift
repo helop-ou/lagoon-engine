@@ -4,7 +4,7 @@ import Foundation
 /// Thread-safe FIFO of ready-to-enqueue sample buffers.
 nonisolated final class SampleBufferQueue: @unchecked Sendable {
     private let condition = NSCondition()
-    // Head-indexed so a dequeue does not shift the array; consumed slots
+    // Head-indexed so a dequeue does not shift the array. Consumed slots
     // are nilled at once and compacted in batches.
     private var buffers: [CMSampleBuffer?] = []
     private var head = 0
@@ -31,7 +31,7 @@ nonisolated final class SampleBufferQueue: @unchecked Sendable {
         return finished
     }
 
-    /// Seconds of queued audio that end after `seconds`; earlier audio is
+    /// Seconds of queued audio that end after `seconds`. Earlier audio is
     /// discarded by the renderer, not a cushion.
     func bufferedDuration(after seconds: Double) -> Double {
         condition.lock()
@@ -99,7 +99,7 @@ nonisolated final class SampleBufferQueue: @unchecked Sendable {
     }
 
     /// Used by the Debug audio hold to discard audio that ended before the
-    /// clock; a real recovery never hands the renderer such samples.
+    /// clock. A real recovery never hands the renderer such samples.
     func dropLeading(while shouldDrop: (CMSampleBuffer) -> Bool) {
         condition.lock()
         while head < buffers.count, let buffer = buffers[head], shouldDrop(buffer) {
@@ -129,9 +129,8 @@ nonisolated final class SampleBufferQueue: @unchecked Sendable {
     /// finishes, or waits are interrupted.
     ///
     /// `alsoCounting` adds work not yet in the queue (the software decode
-    /// stage), re-read on every wake; the stage wakes it via
-    /// `signalWaiters()`. `timeout` lets the caller re-check what the queue
-    /// cannot see.
+    /// stage), re-read on every wake. `timeout` lets the caller re-check what
+    /// the queue cannot see.
     func waitUntilBelow(
         _ targetCount: Int,
         timeout: TimeInterval? = nil,
@@ -149,7 +148,7 @@ nonisolated final class SampleBufferQueue: @unchecked Sendable {
         condition.unlock()
     }
 
-    /// Wakes waiters to re-check; the decode stage calls it per packet.
+    /// Wakes waiters to re-check. The decode stage calls it per packet.
     func signalWaiters() {
         condition.lock()
         condition.broadcast()
