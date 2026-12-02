@@ -18,7 +18,7 @@
 # As with dav1d, simulator and macOS slices are fat arm64 + x86_64 and only
 # arm64 is checked for assembly. On x86_64 upstream's platform test never
 # selects SSE/AVX2 with Apple's clang (it looks for __MACOSX__, __linux__ or
-# __unix__), so x86_64 runs the C path, as the previous artifact did.
+# __unix__), so x86_64 runs the C path.
 #
 #
 set -euo pipefail
@@ -29,7 +29,7 @@ UAVS3D_SHA256="1c1eb778b6080bc01493180ea7ae671c6444ce3aa760b5d021ba882eb0f9e3a0"
 # version.sh derives these from a git checkout, which a tarball is not: 1.2
 # is hard-coded in that script, and 89 is the commit count at the pin.
 UAVS3D_VERSION="1.2.89"
-# Matches the engine's deployment targets; the artifact cannot be used below
+# Matches the engine's deployment targets. The artifact cannot be used below
 # them.
 TVOS_MIN="26.0"
 IOS_MIN="26.0"
@@ -105,7 +105,7 @@ src="$work/uavs3d-$UAVS3D_COMMIT"
 rm -rf "$src"
 tar -xzf "$archive" -C "$work"
 
-# What version.sh would have written; uavs3d.c includes it from the root.
+# What version.sh would have written. uavs3d.c includes it from the root.
 cat > "$src/version.h" <<VERSION
 #ifndef __VERSION_H__
 #define __VERSION_H__
@@ -221,8 +221,8 @@ framework module Libuavs3d [system] {
     export *
 }
 MODULE
-    # MinimumOSVersion is deliberately out of reach of any real OS; see the
-    # same block in build-dav1d.sh (ITMS-90208).
+    # Deliberately above any real OS: App Store validation (ITMS-90208) rejects
+    # the stub Xcode builds for a binary target whose minimum equals the app's.
     cat > "$fw/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

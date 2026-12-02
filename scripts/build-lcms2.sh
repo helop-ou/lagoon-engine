@@ -20,7 +20,7 @@ set -euo pipefail
 LCMS2_VERSION="2.19.1"
 LCMS2_URL="https://github.com/mm2/Little-CMS/releases/download/lcms${LCMS2_VERSION}/lcms2-${LCMS2_VERSION}.tar.gz"
 LCMS2_SHA256="bfc54f7bab59fbc921012014a8032e4cba4abd46db47d46b76416a8c0b2815c8"
-# Matches the engine's deployment targets; the artifact cannot be used below
+# Matches the engine's deployment targets. The artifact cannot be used below
 # them.
 TVOS_MIN="26.0"
 IOS_MIN="26.0"
@@ -96,7 +96,7 @@ tar -xzf "$archive" -C "$work"
 
 # group | sdk | arch | clang target triple | platform name for Info.plist
 #
-# One build per architecture; a group's architectures are lipo'd into one fat
+# One build per architecture. A group's architectures are lipo'd into one fat
 # framework. Same slices as dav1d: fat simulators because a generic simulator
 # build compiles both, and macOS only because SwiftPM resolves the package for
 # the host when Xcode indexes it.
@@ -197,8 +197,8 @@ framework module lcms2 [system] {
     export *
 }
 MODULE
-    # MinimumOSVersion is deliberately out of reach of any real OS; see the
-    # same block in build-dav1d.sh (ITMS-90208).
+    # Deliberately above any real OS: App Store validation (ITMS-90208) rejects
+    # the stub Xcode builds for a binary target whose minimum equals the app's.
     cat > "$fw/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

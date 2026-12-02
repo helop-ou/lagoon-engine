@@ -9,18 +9,18 @@
 #   scripts/build-libass.sh --verify-only <xcframework>
 #
 # Requires meson, ninja, pkg-config and nasm (brew install meson ninja
-# pkg-config nasm); nasm assembles libass's x86 routines for the simulators.
+# pkg-config nasm). nasm assembles libass's x86 routines for the simulators.
 #
 # FreeType reads fonts through stdio rather than mmap, and HarfBuzz is built
 # with HB_NO_MMAP, so neither imports fstat (a privacy-manifest API). HarfBuzz
 # then leaves its macOS resource-fork reader unused, which its own pragmas make
-# an error (HB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR turns those off); the function is
+# an error (HB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR turns those off). The function is
 # not emitted, and the verification checks that.
 #
 # Licences: libass ISC, FreeType FTL (chosen over its GPL-2.0 alternative),
 # HarfBuzz MIT, FriBidi LGPL-2.1-or-later. FriBidi's source travels with each
 # release in the source bundle, as FFmpeg's does. Fonts come from CoreText and
-# from the attachments in the media; fontconfig is not built.
+# from the attachments in the media, so fontconfig is not built.
 #
 set -euo pipefail
 
@@ -36,7 +36,7 @@ FRIBIDI_SHA256="6949dcde27d41cebad1fd741fcafc36d55a1020d2d872d4a6eb3914caabbada2
 HARFBUZZ_VERSION="15.0.0"
 HARFBUZZ_URL="https://github.com/harfbuzz/harfbuzz/releases/download/${HARFBUZZ_VERSION}/harfbuzz-${HARFBUZZ_VERSION}.tar.xz"
 HARFBUZZ_SHA256="968536e9abd782f07f7954044c0c4020199fcdd39b41d221ec42d2a3be4a44df"
-# Matches the engine's deployment targets; the artifact cannot be used below
+# Matches the engine's deployment targets. The artifact cannot be used below
 # them.
 TVOS_MIN="26.0"
 IOS_MIN="26.0"
@@ -238,7 +238,7 @@ CROSS
     libtool -static -o "$merged" \
         "$prefix/lib/libass.a" "$prefix/lib/libfreetype.a" \
         "$prefix/lib/libfribidi.a" "$prefix/lib/libharfbuzz.a" 2> /dev/null
-    # Local symbols only; the exported API is untouched. Roughly halves each
+    # Local symbols only, so the exported API is untouched. Roughly halves each
     # slice, as for libdovi.
     strip -x -S "$merged" 2> /dev/null
     headers="$prefix/include/ass"
@@ -265,7 +265,7 @@ for group in "${group_order[@]}"; do
     else
         cp "${libs[0]}" "$fw/Libass"
     fi
-    # Only libass's API is exposed; the engine never calls the others.
+    # Only libass's API is exposed, as the engine never calls the others.
     cp "$headers/ass.h" "$headers/ass_types.h" "$fw/Headers/ass/"
     cat > "$fw/Headers/Libass.h" <<'UMBRELLA'
 #include "ass/ass.h"
@@ -276,8 +276,8 @@ framework module Libass [system] {
     export *
 }
 MODULE
-    # MinimumOSVersion is deliberately out of reach of any real OS; see the
-    # same block in build-dav1d.sh (ITMS-90208).
+    # Deliberately above any real OS: App Store validation (ITMS-90208) rejects
+    # the stub Xcode builds for a binary target whose minimum equals the app's.
     cat > "$fw/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
