@@ -61,11 +61,29 @@ No type in `Sources/LagoonEngine` may name a media server's wire format.
 - Extract when responsibilities, state lifetime or callers differ. Line count
   is a prompt to review, not a limit, and not a reason to split a cohesive
   implementation into arbitrary extensions.
-- Comment on why a constraint exists, especially ownership or timing. Delete
-  dead and commented-out code; git keeps history. No session narratives in
-  source.
-- No ticket keys in comments or commit messages. Measurement runs, attempt
-  counts and dates belong in `docs/reference/`.
+
+## Comments
+
+- Default to no comment. The code says what and how. A comment carries only
+  the why it cannot: a constraint, a platform quirk, a workaround, a
+  deliberate deviation, an ownership or timing rule.
+- Never narrate the code, restate a name or type, or mark where a block ends.
+- Never narrate the change ("fixed", "now", "instead of"). A comment reads
+  right to someone who never saw the diff. The change belongs in the commit.
+- Keep only what a reader needs at that line and cannot get from the code:
+  an invariant, or an obligation to keep another file in step. A comment that
+  restates a decision the code already shows is deleted.
+- Trim every comment you keep. A real why can still be three times too long.
+  Keep the one fact in the fewest words, and suspect any block over two lines.
+- A comment stands on its own without a link. Point only to a guide in
+  `docs/`, and only when the reader needs it at that line. No ticket keys.
+  Incident ids, attempt counts, dates and measurement runs belong in
+  `docs/reference/`.
+- A doc comment states what the signature cannot: units, ranges, side
+  effects, failure or ownership. A public symbol may also have a one-line
+  summary, because callers in other repositories do not read the code. Never
+  add one just so a symbol has one.
+- No commented-out code, dead code or TODOs. Unfinished work is a ticket.
 
 ## State, concurrency, and boundaries
 
