@@ -18,11 +18,12 @@ nonisolated enum ContainerTimeline {
     static let microsecondsPerSecond = 1_000_000.0
 
     /// How much to take off a stream's timestamps, in its own time base.
+    /// None when a damaged start is beyond what that time base holds.
     static func startOffset(startTime: Int64, timeBase: AVRational) -> Int64 {
         guard startTime != Int64.min, startTime > 0,
               timeBase.den > 0, timeBase.num > 0 else { return 0 }
         let seconds = Double(startTime) / microsecondsPerSecond
-        return Int64((seconds * Double(timeBase.den) / Double(timeBase.num)).rounded())
+        return Int64(exactly: (seconds * Double(timeBase.den) / Double(timeBase.num)).rounded()) ?? 0
     }
 
     /// Where a playlist opened at a later segment begins: its first packets
@@ -474,7 +475,8 @@ nonisolated final class FFmpegDemuxer {
     }
 
     /// A Matroska ASS block as libass takes it: the event line, with its
-    /// start and duration in milliseconds.
+    /// start and duration in milliseconds. Nil when a damaged stamp puts
+    /// either beyond what a millisecond count holds.
     static func styledChunk(
         _ packet: UnsafePointer<AVPacket>,
         timeBase: AVRational?
@@ -483,10 +485,13 @@ nonisolated final class FFmpegDemuxer {
               let data = packet.pointee.data, packet.pointee.size > 0,
               packet.pointee.pts != avNoPTS else { return nil }
         let millisecondsPerTick = 1000 * Double(timeBase.num) / Double(timeBase.den)
+        guard let start = Int64(exactly: (Double(packet.pointee.pts) * millisecondsPerTick).rounded()),
+              let duration = Int64(exactly: (Double(max(packet.pointee.duration, 0)) * millisecondsPerTick).rounded()),
+              !start.addingReportingOverflow(duration).overflow else { return nil }
         return StyledSubtitleChunk(
             data: Data(bytes: data, count: Int(packet.pointee.size)),
-            startMilliseconds: Int64((Double(packet.pointee.pts) * millisecondsPerTick).rounded()),
-            durationMilliseconds: Int64((Double(max(packet.pointee.duration, 0)) * millisecondsPerTick).rounded())
+            startMilliseconds: start,
+            durationMilliseconds: duration
         )
     }
 
@@ -2043,6 +2048,15 @@ nonisolated final class FFmpegDemuxer {
         return stamp != avNoPTS ? stamp : nil
     }
 
+    /// `stamp` less the stream's start offset, nil when a damaged stamp
+    /// would overflow or land on the no-timestamp value. No timestamp stays
+    /// no timestamp.
+    static func rebased(_ stamp: Int64, by offset: Int64) -> Int64? {
+        guard stamp != avNoPTS else { return stamp }
+        let (value, overflow) = stamp.subtractingReportingOverflow(offset)
+        return overflow || value == avNoPTS ? nil : value
+    }
+
     func readNext() -> ReadResult {
         guard let ctx = formatContext, let packet else { return .failed("demuxer not open") }
         if let replay = pendingSubtitleReplay {
@@ -2094,12 +2108,10 @@ nonisolated final class FFmpegDemuxer {
         defer { av_packet_unref(packet) }
         // First: everything downstream expects media time from zero.
         if let offset = streamStartOffsets[packet.pointee.stream_index] {
-            if packet.pointee.pts != avNoPTS {
-                packet.pointee.pts -= offset
-            }
-            if packet.pointee.dts != avNoPTS {
-                packet.pointee.dts -= offset
-            }
+            guard let pts = Self.rebased(packet.pointee.pts, by: offset),
+                  let dts = Self.rebased(packet.pointee.dts, by: offset) else { return .skipped }
+            packet.pointee.pts = pts
+            packet.pointee.dts = dts
         }
         let streamIndex = packet.pointee.stream_index
 

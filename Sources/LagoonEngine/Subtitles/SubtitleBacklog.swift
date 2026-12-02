@@ -63,7 +63,7 @@ nonisolated struct SubtitleBacklog {
         case .styledChunk(let chunk):
             (
                 Double(chunk.startMilliseconds) / 1000,
-                Double(chunk.startMilliseconds + chunk.durationMilliseconds) / 1000
+                (Double(chunk.startMilliseconds) + Double(chunk.durationMilliseconds)) / 1000
             )
         }
     }

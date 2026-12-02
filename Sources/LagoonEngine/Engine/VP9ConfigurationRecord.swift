@@ -119,7 +119,7 @@ nonisolated struct VP9ConfigurationRecord: Equatable {
         let pictureSize = Int64(width) * Int64(height)
         guard pictureSize > 0 else { return 0 }
         let rate = frameRate.isFinite && frameRate > 0 ? frameRate : 30
-        let sampleRate = Int64((Double(pictureSize) * rate).rounded(.up))
+        guard let sampleRate = Int64(exactly: (Double(pictureSize) * rate).rounded(.up)) else { return 0 }
         let levels: [(level: UInt8, sampleRate: Int64, pictureSize: Int64)] = [
             (10, 829_440, 36_864),
             (11, 2_764_800, 73_728),
