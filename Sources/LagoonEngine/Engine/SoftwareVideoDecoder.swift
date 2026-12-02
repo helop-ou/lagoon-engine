@@ -279,6 +279,16 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         detailedTimings.reset()
     }
 
+    /// Wider and taller than 8K DCI. A damaged stream can declare any size,
+    /// and every output buffer is allocated at it.
+    static let maximumPictureSide = 8_192
+
+    /// Positive, even, and within `maximumPictureSide`.
+    static func isOutputSize(width: Int, height: Int) -> Bool {
+        (1...maximumPictureSide).contains(width) && (1...maximumPictureSide).contains(height)
+            && width.isMultiple(of: 2) && height.isMultiple(of: 2)
+    }
+
     /// H.264 only when interlaced or 10-bit, so a progressive 8-bit H.264
     /// failure surfaces instead of quietly decoding on the CPU.
     static func supports(
@@ -418,8 +428,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
 
         let resolvedWidth = Int(codecpar.pointee.width)
         let resolvedHeight = Int(codecpar.pointee.height)
-        guard resolvedWidth > 0, resolvedHeight > 0,
-              resolvedWidth.isMultiple(of: 2), resolvedHeight.isMultiple(of: 2) else {
+        guard Self.isOutputSize(width: resolvedWidth, height: resolvedHeight) else {
             var framePointer: UnsafeMutablePointer<AVFrame>? = decodedFrame
             av_frame_free(&framePointer)
             var contextPointer: UnsafeMutablePointer<AVCodecContext>? = context
@@ -813,8 +822,7 @@ nonisolated final class SoftwareVideoDecoder: @unchecked Sendable {
         let frameHeight = Int(frame.pointee.height)
         if (isSupported8Bit || isSupported10Bit),
            frameWidth != width || frameHeight != height,
-           frameWidth > 0, frameHeight > 0,
-           frameWidth.isMultiple(of: 2), frameHeight.isMultiple(of: 2) {
+           Self.isOutputSize(width: frameWidth, height: frameHeight) {
             try reconfigureOutput(width: frameWidth, height: frameHeight)
         }
         guard isSupported8Bit || isSupported10Bit,
