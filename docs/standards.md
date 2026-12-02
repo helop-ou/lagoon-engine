@@ -138,6 +138,10 @@ xcodebuild -scheme LagoonEngine -destination 'generic/platform=iOS Simulator' bu
 Run the tests, and add coverage for new logic or a regression. Do not add
 tests that restate a file move.
 
+Opt-in fixture tests run only when their `LAGOON_*` variable is set. Pass it
+to `xcodebuild test` as `TEST_RUNNER_LAGOON_*`: the test runner receives it
+with the prefix stripped.
+
 Never trust a casual frame-loss comparison; the rules are in [the notes
 index](reference/README.md#measurement). Measuring end to end needs a host
 app, so the procedure lives with the host. The ceilings the engine enforces
