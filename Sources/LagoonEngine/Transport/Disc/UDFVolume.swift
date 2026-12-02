@@ -2,7 +2,7 @@ import Foundation
 
 /// Enough read-only UDF to find a file and say where its bytes are.
 ///
-/// Resolves names to extents and reads small files whole; the demuxer does the
+/// Resolves names to extents and reads small files whole. The demuxer does the
 /// rest. Hand-written because libavformat has no UDF, and libbluray/libudfread
 /// would be a new dependency that still needs these callbacks to read over
 /// HTTP.
@@ -25,8 +25,8 @@ nonisolated final class UDFVolume {
         let icb: ICB
     }
 
-    /// A file's bytes: where they are, or — for a file small enough that UDF
-    /// stored it inside its own entry — what they are.
+    /// A file's bytes: where they are, or what they are when UDF stored a small
+    /// file inside its own entry.
     enum Contents: Equatable {
         case extents([DiscExtent])
         case embedded(Data)
@@ -130,8 +130,8 @@ nonisolated final class UDFVolume {
     }
 
     /// UDF 2.50's metadata partition. Its file is described in the physical
-    /// partition; blocks addressed to the metadata partition are offsets into
-    /// it.
+    /// partition, and blocks addressed to the metadata partition are offsets
+    /// into it.
     private func mountMetadataPartition(in logicalVolume: DiscBytes) throws {
         let count = Int(try logicalVolume.u32(268))
         let tableLength = Int(try logicalVolume.u32(264))

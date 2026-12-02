@@ -1,9 +1,6 @@
 import CoreGraphics
 import Foundation
 
-// Subtitle model shared by embedded and external tracks. Cues render in a host
-// overlay; nothing here touches the sample-buffer renderers.
-
 /// One decoded bitmap (PGS/VobSub), positioned on the normalized subtitle
 /// plane.
 public nonisolated struct SubtitleImage: Equatable {
@@ -125,8 +122,8 @@ public nonisolated struct SubtitleTextCue: Equatable, Sendable {
 
 nonisolated struct SubtitleCue {
     let start: Double
-    /// `.infinity` marks an open-ended cue (the PGS norm); the store closes it
-    /// on the next event.
+    /// `.infinity` marks an open-ended cue (the PGS norm), which the store
+    /// closes on the next event.
     var end: Double
     let textCues: [SubtitleTextCue]
     let images: [SubtitleImage]
@@ -166,7 +163,7 @@ nonisolated enum SubtitleEvent {
 }
 
 /// The demux loop appends embedded cues and display refresh drops them as they
-/// expire; a seek resets the window and re-demuxes. External tracks keep their
+/// expire. A seek resets the window and re-demuxes. External tracks keep their
 /// whole timeline for backward seeks. All mutable state, cursor included, is
 /// under `lock`.
 nonisolated final class SubtitleStore: @unchecked Sendable {
@@ -183,7 +180,7 @@ nonisolated final class SubtitleStore: @unchecked Sendable {
     private var externalLastSeconds: Double?
     private var offset: Double = 0
 
-    /// Seconds; positive shows every cue later.
+    /// Seconds, where positive shows every cue later.
     func setOffset(_ seconds: Double) {
         lock.withLock { offset = seconds }
     }
@@ -290,8 +287,7 @@ nonisolated final class SubtitleStore: @unchecked Sendable {
             resetExternalCursorLocked()
         }
         externalActiveIndices.removeAll { cues[$0].end <= seconds }
-        // Forward playback visits each cue once; rebuild only when time moves
-        // back.
+        // Forward playback visits each cue once. Only a move back rebuilds.
         while externalNextIndex < cues.count, cues[externalNextIndex].start <= seconds {
             if seconds < cues[externalNextIndex].end {
                 externalActiveIndices.append(externalNextIndex)
@@ -347,7 +343,7 @@ nonisolated enum ASSSubtitleTextParser {
         var position: SubtitleTextPosition?
         var style = Style()
         // `\p1` and above turn the text that follows into vector drawing
-        // commands, until `\p0`; only libass can show those.
+        // commands, until `\p0`. Only libass can show those.
         var isDrawing = false
         var runs: [SubtitleTextRun] = []
         var cursor = raw.startIndex
@@ -417,8 +413,8 @@ nonisolated enum ASSSubtitleTextParser {
         position: inout SubtitleTextPosition?,
         style: inout Style
     ) {
-        // \r or \rStyle resets inline state; named styles are out of scope. A
-        // reset clears only what precedes it (`{\i1\r}` is plain, `{\r\i1}`
+        // \r or \rStyle resets inline state, and named styles are out of scope.
+        // A reset clears only what precedes it (`{\i1\r}` is plain, `{\r\i1}`
         // italic), so style tags are read after the last reset. Alignment and
         // position read the whole block.
         var styleScope = block
@@ -452,7 +448,6 @@ nonisolated enum ASSSubtitleTextParser {
         }
     }
 
-    /// Range of the last `\r` / `\rStyle` reset in an override block.
     private static func lastResetRange(in block: String) -> Range<String.Index>? {
         guard let expression = try? NSRegularExpression(pattern: #"\\r(?:[^\\}]*)"#) else { return nil }
         let range = NSRange(block.startIndex..<block.endIndex, in: block)
@@ -572,9 +567,8 @@ nonisolated enum SubtitleParser {
     /// Every `Dialogue` line of an ASS/SSA script, read through the same
     /// subset parser as embedded tracks so both copies of a file look alike.
     /// Fields follow the `[Events]` section's `Format` line (SSA has `Marked`
-    /// where ASS has `Layer`); Text is always the last field and may hold
-    /// commas. libass draws the script when it can; these cues are the
-    /// fallback and the accessibility text.
+    /// where ASS has `Layer`). Text is always the last field and may hold
+    /// commas. These cues are libass's fallback and the accessibility text.
     static func scriptCues(from content: String) -> [SubtitleCue] {
         let playResolution = ASSSubtitleTextParser.playResolution(from: content)
         var format = ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"]
@@ -625,8 +619,8 @@ nonisolated enum SubtitleParser {
         return total.isFinite && total >= 0 ? total : nil
     }
 
-    /// "hh:mm:ss.mmm", "mm:ss.mmm", or the srt comma variant; vtt cue
-    /// settings after the timestamp are ignored.
+    /// "hh:mm:ss.mmm", "mm:ss.mmm", or the srt comma variant. Cue settings
+    /// after a vtt timestamp are ignored.
     private static func seconds(fromTimestamp raw: String) -> Double? {
         let stamp = raw.trimmingCharacters(in: .whitespaces)
             .components(separatedBy: " ").first ?? ""
@@ -667,7 +661,7 @@ nonisolated enum SubtitleTextDecoder {
             if isPlausibleSubtitleText(decoded) { return decoded }
             if fallback == nil { fallback = decoded }
         }
-        // Nothing looked like prose. Return the first decodable form anyway;
+        // Nothing looked like prose. Return the first decodable form anyway:
         // the caller checks that cues parse, which is what protects playback.
         return fallback
     }

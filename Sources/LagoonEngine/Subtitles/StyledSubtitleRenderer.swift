@@ -32,10 +32,9 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
     /// Subtitle animation needs no more than this, even on 50 and 60 fps
     /// video.
     static let maximumRefreshRate: Double = 30
-    /// libass's own defaults (10,000 glyphs, 128 MB of bitmaps and half again
-    /// of composites per renderer) are sized for a desktop player; these hold
-    /// a busy karaoke scene without letting a heavily typeset file grow toward
-    /// the decode budgets. See docs/engine.md, "Memory".
+    /// libass's own defaults (10,000 glyphs, 128 MB of bitmaps) are sized for a
+    /// desktop player. These hold a busy karaoke scene without letting a heavily
+    /// typeset file grow toward the decode budgets. See docs/engine.md, "Memory".
     static let glyphCacheLimit = 2_000
     static let bitmapCacheMegabytes = 24
 
@@ -55,7 +54,6 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
     private var totalRenderMilliseconds: Double = 0
     private var peakRenderMilliseconds: Double = 0
 
-    /// "renders=… avgMs=… peakMs=…", for the bench result line.
     var benchField: String {
         statsLock.withLock {
             String(
@@ -68,7 +66,7 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
     }
 
     /// An embedded track: `header` is the script's `[Script Info]` and
-    /// `[V4+ Styles]` from the stream's codec private data; events follow
+    /// `[V4+ Styles]` from the stream's codec private data. Events follow
     /// through `add(_:)`.
     convenience init?(header: String, fonts: [SubtitleFontAttachment], videoSize: CGSize?) {
         self.init(fonts: fonts, videoSize: videoSize) { library in
@@ -101,7 +99,7 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
         makeTrack: (OpaquePointer) -> UnsafeMutablePointer<ASS_Track>?
     ) {
         guard let library = ass_library_init() else { return nil }
-        // libass logs every missing glyph and unknown tag; none of it is
+        // libass logs every missing glyph and unknown tag, and none of it is
         // actionable at runtime.
         ass_set_message_cb(library, nil, nil)
         for font in fonts {
@@ -133,7 +131,7 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
         // Scaled borders and blur follow the video, not the canvas.
         ass_set_storage_size(renderer, Int32(video.width), Int32(video.height))
         // Fonts the script names come from the attachments first, then
-        // CoreText; anything else falls back to the system sans serif.
+        // CoreText. Anything else falls back to the system sans serif.
         ass_set_fonts(renderer, nil, "Helvetica Neue", Int32(ASS_FONTPROVIDER_AUTODETECT.rawValue), nil, 0)
         self.library = library
         self.renderer = renderer
@@ -210,9 +208,8 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
         }
     }
 
-    /// Renders one moment. Nil when nothing changed since the last call.
-    /// Called on `queue`; `render(atMilliseconds:)` is the synchronous form
-    /// for tests.
+    /// Nil when nothing changed since the last call. Called on `queue`. Tests
+    /// use the synchronous `render(atMilliseconds:)`.
     private func renderIfChanged(atMilliseconds now: Int64) -> [SubtitleImage]? {
         let started = DispatchTime.now().uptimeNanoseconds
         var change: Int32 = 0
@@ -253,9 +250,9 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
                 .intersection(canvas)
             if !rect.isNull, !rect.isEmpty { pieces.append((image, rect)) }
         }
-        // Pieces of one line (glyph, outline, shadow) overlap; separate lines
-        // and signs do not. The margin keeps a line's glyphs together across
-        // letter gaps.
+        // Pieces of one line (glyph, outline, shadow) overlap, but separate
+        // lines and signs do not. The margin keeps a line's glyphs together
+        // across letter gaps.
         var clusters: [(rect: CGRect, members: [Int])] = []
         for (index, piece) in pieces.enumerated() {
             var rect = piece.rect
@@ -273,7 +270,7 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
             }
             clusters.append((rect, members))
         }
-        // libass lists pieces back to front; keep that order inside a cluster.
+        // libass lists pieces back to front: keep that order inside a cluster.
         return clusters.compactMap { cluster in
             image(of: cluster.members.sorted().map { pieces[$0].image }, covering: cluster.rect)
         }

@@ -4,7 +4,7 @@ import Foundation
 /// and uses the sparse AVIO cache. An HLS transcode has mutable manifests and
 /// stays uncached unless tuning turns it on. Uncached, it has no buffer between
 /// network and renderers, so a segment hitch drains both queues and silences
-/// audio; the switch exists to find out whether caching fixes that.
+/// audio. The switch exists to find out whether caching fixes that.
 nonisolated enum PlaybackBufferPolicy {
     static let backgroundBufferingEnabled = true
 
@@ -16,9 +16,8 @@ nonisolated enum PlaybackBufferPolicy {
         case .stableFile:
             true
         case .segmentedManifest:
-            // Off by default. Honoured in Release because only an Apple TV can
-            // answer whether it helps, and pairing one to Xcode costs it HDCP
-            // 2.2.
+            // Honoured in Release because only an Apple TV can answer whether it
+            // helps, and pairing one to Xcode costs it HDCP 2.2.
             tuning.cachesSegmentedManifests
         }
     }
@@ -203,7 +202,7 @@ public nonisolated struct PlaybackCacheMetrics: Equatable, Sendable {
     /// Cached bytes contiguous from the most recent foreground read onward:
     /// the cushion the fill scheduler protects.
     public let cachedBytesAheadOfPlayhead: Int64
-    /// Bytes downloaded that were already on disk when they arrived — the
+    /// Bytes downloaded that were already on disk when they arrived: the
     /// cost of a foreground read overtaking a prefetch of the same range.
     public let duplicateNetworkBytes: Int64
     /// Foreground reads that waited for an in-flight prefetch of their
@@ -774,7 +773,7 @@ nonisolated final class URLSessionPlaybackRangeLoader: NSObject, PlaybackRangeLo
     private var active: [Int: PlaybackRangeRequest] = [:]
     private var cancelled = false
     private let authorization: MediaRequestAuthorization?
-    /// Internal so tests can shorten it; see `NetworkRetryPolicy`.
+    /// Internal so tests can shorten it.
     var retryPolicy = NetworkRetryPolicy.playback
     /// How long a request may go with less than the byte source's progress
     /// floor before it is given up on. Internal so tests can shorten it.
@@ -852,8 +851,8 @@ nonisolated final class URLSessionPlaybackRangeLoader: NSObject, PlaybackRangeLo
                 throw PlaybackCacheError.serverStatus(code, retryAfter: retryAfter)
             } catch {
                 removeActive(identifier)
-                // A network or server fault is ridden out on the time budget;
-                // anything else keeps its two quick retries.
+                // A network or server fault is ridden out on the time budget.
+                // Anything else keeps its two quick retries.
                 let started = firstFailureAt ?? Date()
                 firstFailureAt = started
                 let pause: TimeInterval? = if NetworkRetryPolicy.isTransient(error) {
@@ -1000,7 +999,7 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
         self.byteLimit = max(byteLimit, 0)
         self.requestSize = max(requestSize, 1)
         self.maximumFillRequestSize = max(maximumFillRequestSize ?? requestSize, self.requestSize)
-        // Only the default loader needs the credential; a supplied one (tests,
+        // Only the default loader needs the credential. A supplied one (tests,
         // or an HLS resource sharing its parent's) is kept as is.
         self.loader = loader ?? URLSessionPlaybackRangeLoader(authorization: authorization)
         self.cancelsLoaderOnRemoval = cancelsLoaderOnRemoval
@@ -1180,7 +1179,7 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
             return try read(offset: offset, length: length, priority: priority, readAhead: readAhead)
         }
         // Playback caught up with a prefetch of these bytes. Promote it and
-        // wait a bounded moment rather than fetching the same bytes twice; past
+        // wait a bounded moment rather than fetching the same bytes twice. Past
         // the bound the read goes its own way, so a seek never waits behind a
         // slow prefetch.
         if priority > URLSessionTask.lowPriority,
@@ -1209,7 +1208,7 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
 
         // Make room before sizing the request. A read whose bytes cannot be
         // kept fetches only what was asked: fetching a whole request to fill
-        // one AVIO buffer and discarding the rest turned a full cache into
+        // one AVIO buffer and discarding the rest turns a full cache into
         // permanent rebuffering.
         makeRoomLocked(for: readAhead ? max(requestSize, requested.count) : requested.count)
         let readAheadEnd = readAhead && storableCapacityLocked() > 0
@@ -1385,7 +1384,7 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
 
     /// A title that fits the cap evicts nothing and fill converges on a
     /// complete file. A larger title gets a window that moves with the
-    /// playhead; filling to the cap and stopping would leave every later read
+    /// playhead: filling to the cap and stopping would leave every later read
     /// on the network.
     private var isWindowedLocked: Bool {
         guard byteLimit > 0, !holePunchingUnavailable else { return false }
@@ -1411,7 +1410,7 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
     }
 
     /// Disk the sparse file actually occupies. If hole punching fails, real
-    /// allocation must hold the cap; a few blocks of slack cover block-granular
+    /// allocation must hold the cap. A few blocks of slack cover block-granular
     /// allocation.
     private func allocatedBytesLocked() -> Int64 {
         guard let file else { return 0 }
@@ -1480,7 +1479,7 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
 
         for candidate in candidates {
             guard shortfall > 0 else { break }
-            // Trim only what is needed from the far end of the island; dropping
+            // Trim only what is needed from the far end of the island: dropping
             // a whole island would throw away read-ahead worth more than its
             // replacement.
             let trimmed = candidate.lowerBound >= playhead
@@ -1608,7 +1607,7 @@ nonisolated final class HLSPlaybackCacheLease: @unchecked Sendable {
 
 /// A VOD HLS cache of small per-resource sparse files: 512 MiB shared, 32 MiB
 /// per resource. Idle handles are closed so a long movie cannot exhaust tvOS
-/// file descriptors. Closed entries are evicted LRU; leased ones never are.
+/// file descriptors. Closed entries are evicted LRU, leased ones never.
 nonisolated final class HLSPlaybackCacheScope: @unchecked Sendable {
     let itemID: String
     let sourceURL: URL
@@ -1951,7 +1950,7 @@ nonisolated final class PlaybackCacheSession: @unchecked Sendable {
         case .direct(let scope):
             return await scope.prefetchNextChunk(limit: limit)
         case .hls:
-            // HLS progress is per segment, not a byte timeline; its warmup is
+            // HLS progress is per segment, not a byte timeline. Its warmup is
             // `prefetch`.
             return .exhausted
         }

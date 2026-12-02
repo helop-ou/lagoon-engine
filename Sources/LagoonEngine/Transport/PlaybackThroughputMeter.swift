@@ -3,13 +3,11 @@ import Foundation
 /// What the link delivers while it is busy, over roughly the last
 /// `windowSeconds` of transfer time.
 ///
-/// Idle time between requests does not count, so a paced fill on a fast link
-/// still reads as fast. Nor does the wait for a request's first byte, so a
-/// distant server does not read as a slow link. Overlapping requests share one busy period, so a
-/// foreground read and a prefetch together do not halve the figure. Bytes
-/// and busy time decay together and the rate is their ratio, so a transfer
-/// that finishes inside another's busy period is not over- or under-counted
-/// once the second one lands.
+/// Idle time between requests and the wait for a first byte do not count, so a
+/// paced fill or a distant server does not read as a slow link. Overlapping
+/// requests share one busy period, so a foreground read and a prefetch
+/// together do not halve the figure. Bytes and busy time decay together, so a
+/// transfer that finishes inside another's busy period is not miscounted.
 nonisolated struct PlaybackThroughputMeter: Equatable, Sendable {
     /// Busy seconds after which a sample's weight has fallen to 1/e.
     static let windowSeconds: Double = 10
@@ -17,7 +15,7 @@ nonisolated struct PlaybackThroughputMeter: Equatable, Sendable {
     static let firstByteSmoothing: Double = 0.25
 
     private var activeRequests = 0
-    /// Start of the busy time not yet sampled; nil while idle.
+    /// Start of the busy time not yet sampled, or nil while idle.
     private var unsampledSince: TimeInterval?
     private var decayedBytes: Double = 0
     private var decayedSeconds: Double = 0
@@ -55,7 +53,7 @@ nonisolated struct PlaybackThroughputMeter: Equatable, Sendable {
     }
 
     /// Cancelled or failed: its time says nothing about the link. Alone, its
-    /// busy time is dropped; alongside another transfer the time stays with
+    /// busy time is dropped. Alongside another transfer the time stays with
     /// that one, which was receiving bytes all along.
     mutating func requestAbandoned(at now: TimeInterval) {
         guard activeRequests > 0 else { return }

@@ -5,7 +5,7 @@ import os
 ///
 /// A library must not read its host's preferences, so the host passes these in.
 /// Defaults are off, empty or automatic, giving plain playback with no
-/// instrumentation. These are diagnostics and experiments; never wire one to a
+/// instrumentation. These are diagnostics and experiments: never wire one to a
 /// viewer-facing setting.
 public nonisolated struct EngineTuning: Sendable {
     public init() {}
@@ -24,8 +24,8 @@ public nonisolated struct EngineTuning: Sendable {
     /// The superseded boolean form of the above. Nil unless a host still sets
     /// it.
     public var softwareDecodeCompressedOutput: Bool?
-    /// Deinterlace to one picture per frame on the CPU, as before field-rate
-    /// deinterlacing on the GPU.
+    /// Deinterlace to one picture per frame on the CPU, instead of field rate
+    /// on the GPU.
     public var deinterlacesAtFrameRate = false
 
     // MARK: Subtitles
@@ -45,8 +45,8 @@ public nonisolated struct EngineTuning: Sendable {
     public var profilesAV1Pipeline = false
     /// Log engine and controller lifecycle transitions.
     public var logsPlaybackLifecycle = false
-    /// Whether the host is showing its own playback HUD. The engine only
-    /// reports this in a diagnostic line; it changes nothing.
+    /// Whether the host is showing its own playback HUD. It changes nothing:
+    /// the engine only reports it in a diagnostic line.
     public var hostShowsPlaybackHUD = false
 
     /// Treat a starving audio renderer as buffering and stop the clock, instead
@@ -56,8 +56,7 @@ public nonisolated struct EngineTuning: Sendable {
     // MARK: Cache
 
     /// Cache segmented manifests too. Off because the cache assumes one stable,
-    /// seekable resource; it exists to test whether buffering a transcode
-    /// helps.
+    /// seekable resource. It exists to test whether buffering a transcode helps.
     public var cachesSegmentedManifests = false
     /// Force a small cache cap in megabytes, so the sliding window shows within
     /// a minute. Zero picks from free space.

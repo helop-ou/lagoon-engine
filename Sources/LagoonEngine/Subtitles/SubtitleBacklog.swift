@@ -4,10 +4,8 @@ import Foundation
 /// choosing one shows the line already on screen without a seek.
 ///
 /// A seek to re-demux them would flush the video on the main actor, and would
-/// still miss a line that started before the keyframe it lands on. Text
-/// streams are tiny and interleaved with what the demuxer reads anyway, so
-/// keeping them costs nothing but memory, which the window and the limit
-/// bound. Bitmap streams (PGS) are not kept.
+/// still miss a line that started before the keyframe it lands on. Bitmap
+/// streams (PGS) are not kept.
 ///
 /// Not thread-safe: the engine holds it under its state lock.
 nonisolated struct SubtitleBacklog {

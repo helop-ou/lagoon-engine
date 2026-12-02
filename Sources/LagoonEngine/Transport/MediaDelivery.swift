@@ -4,7 +4,7 @@ import Foundation
 ///
 /// The one thing the engine needs from the host's negotiation: an addressable
 /// file the server will not rewrite, or a manifest produced as playback runs.
-/// It mirrors no server's vocabulary; a host maps its own negotiation onto
+/// It mirrors no server's vocabulary: a host maps its own negotiation onto
 /// these two cases.
 public nonisolated enum MediaDelivery: Sendable, Equatable {
     /// One stable resource at one URL. Range requests always address the same

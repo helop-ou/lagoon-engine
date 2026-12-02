@@ -1,8 +1,7 @@
 import Foundation
 
 /// The fill scheduler's decisions, free of engine, cache and clock so a test
-/// can walk it through a session. The engine runs the loop; this decides each
-/// step.
+/// can walk it through a session.
 ///
 /// Below the cushion target, measured throughput must beat the title's
 /// consumption rate even after yielding to foreground reads. It uses returned
@@ -76,8 +75,6 @@ nonisolated struct PlaybackFillPolicy: Equatable, Sendable {
 
     private(set) var consecutiveFailures = 0
 
-    /// Before a fetch: a title that fits the cap finishes and the loop ends; a
-    /// stall or buffering renderer gets the link to itself for a while.
     func beforeFetch(_ snapshot: Snapshot) -> Decision {
         if snapshot.bufferedFraction == 1, !snapshot.isWindowed {
             return .stop
@@ -88,7 +85,6 @@ nonisolated struct PlaybackFillPolicy: Equatable, Sendable {
         return .fetch
     }
 
-    /// After a fetch: pace, poll, back off, or stop, by what the fetch did.
     mutating func afterFetch(_ outcome: PlaybackPrefetchOutcome, _ snapshot: Snapshot) -> Decision {
         switch outcome {
         case .cancelled:
@@ -100,8 +96,6 @@ nonisolated struct PlaybackFillPolicy: Equatable, Sendable {
             return .wait(min(backoff, Self.failureBackoffCapSeconds))
         case .exhausted:
             consecutiveFailures = 0
-            // A full window waits for the playhead to make room; a whole-file
-            // cache with nothing left is done.
             return snapshot.isWindowed ? .wait(Self.idlePollSeconds) : .stop
         case .fetched(let bytes, let seconds):
             consecutiveFailures = 0
@@ -158,8 +152,8 @@ nonisolated struct PlaybackFillPolicy: Equatable, Sendable {
         return max(Int64(bytes), minimum)
     }
 
-    /// Media seconds a byte cushion represents at the average bitrate; nil when
-    /// either is unknown.
+    /// Media seconds a byte cushion represents at the average bitrate, or nil
+    /// when either is unknown.
     static func aheadSeconds(cachedBytesAhead: Int64, contentLength: Int64?, durationSeconds: Double) -> Double? {
         guard let bytesPerSecond = averageBytesPerSecond(
             contentLength: contentLength, durationSeconds: durationSeconds

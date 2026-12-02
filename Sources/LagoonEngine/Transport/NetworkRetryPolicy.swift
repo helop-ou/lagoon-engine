@@ -3,15 +3,13 @@ import Foundation
 /// How long a transient network fault is ridden out before a read fails.
 ///
 /// A dropped Wi-Fi link or a restarting server answers fast (`-1009`,
-/// `-1005`, a 503), so three retries ran out in under two seconds and the
-/// host's ladder then reloaded over the same dead network. Buffered media
-/// keeps playing while a read waits, so the budget is time rather than a
-/// count: long enough to ride out a short outage, bounded so a real failure
-/// still reaches the host.
+/// `-1005`, a 503), so a retry count runs out in seconds. Buffered media keeps
+/// playing while a read waits, so the budget is time: long enough to ride out
+/// a short outage, bounded so a real failure still reaches the host.
 nonisolated struct NetworkRetryPolicy: Sendable {
     /// Seconds from the first failure after which a read gives up.
     var budget: TimeInterval
-    /// Pauses before successive retries; the last one repeats.
+    /// Pauses before successive retries, the last one repeating.
     var delays: [TimeInterval]
 
     static let playback = NetworkRetryPolicy(budget: 30, delays: [0.25, 0.5, 1, 2])

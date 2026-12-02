@@ -17,8 +17,8 @@ nonisolated struct BlurayPlaylist: Equatable {
     }
 
     /// Duration with each clip counted once. A menu loop repeats a clip
-    /// hundreds of times (one test disc reports 323 minutes from two clips);
-    /// collapsing repeats keeps it below the real titles.
+    /// hundreds of times, and collapsing repeats keeps it below the real
+    /// titles.
     var collapsedSeconds: Double {
         guard !items.isEmpty else { return 0 }
         let unique = Set(items.map(\.clip)).count
@@ -95,10 +95,10 @@ nonisolated enum BlurayPlaylistParser {
 nonisolated enum BlurayTitlePolicy {
     /// Which playlist is the film.
     ///
-    /// The server's runtime beats any heuristic: one test disc has four titles
-    /// between 98.2 and 98.7 minutes, and the reported 98.11 picks the right
-    /// one. Without it the longest title wins, loops collapsed. Ties resolve by
-    /// name so the choice does not depend on directory order.
+    /// The server's runtime beats any heuristic: a disc can carry several
+    /// titles within a minute of each other. Without it the longest title
+    /// wins, loops collapsed. Ties resolve by name so the choice does not
+    /// depend on directory order.
     static func mainTitle(
         from playlists: [BlurayPlaylist],
         runtimeSeconds: Double?
@@ -154,7 +154,7 @@ nonisolated enum BlurayDisc {
             do {
                 playlists.append(try BlurayPlaylistParser.parse(data, name: entry.name, budget: volume.budget))
             } catch DiscImageError.malformed {
-                continue // Skip malformed playlists, never cancellation/budget exhaustion.
+                continue
             }
         }
 

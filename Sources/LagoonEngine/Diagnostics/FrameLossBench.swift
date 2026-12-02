@@ -3,11 +3,10 @@ import Foundation
 /// The measurement discipline in code: a frame-loss number compares only from
 /// the same scene over the same media-time window, untouched.
 ///
-/// Armed by `EngineTuning.runsFrameLossBench`. After every start or seek it
-/// warms up for `warmupSeconds` of media time, measures for `windowSeconds`,
-/// then freezes the result (HUD line and `Bench Result` signpost). Touching the
-/// transport re-arms. Windows use media time, so screenshots and stalls do not
-/// skew the denominator. Stalls inside the window are reported, not discarded.
+/// After every start or seek it warms up for `warmupSeconds` of media time,
+/// measures for `windowSeconds`, then freezes the result. Touching the
+/// transport re-arms. Media time keeps screenshots and stalls out of the
+/// denominator, and stalls inside the window are reported, not discarded.
 nonisolated struct FrameLossBench: Equatable {
     struct Sample: Equatable {
         var position: Double
@@ -41,7 +40,7 @@ nonisolated struct FrameLossBench: Equatable {
         var audioDry: Int = 0
         var audioGaps: Int
         var minVideoQueue: Int
-        /// Frames on the direct-display path; compare with `frames` to see
+        /// Frames on the direct-display path. Compare with `frames` to see
         /// whether video is composited with UI.
         var optimizedFrames = 0
         /// Seconds of accumulated display lateness inside the window.
@@ -55,10 +54,9 @@ nonisolated struct FrameLossBench: Equatable {
             frames > 0 ? Double(dropped) / Double(frames) * 100 : 0
         }
 
-        /// One line for the HUD and the `player.regression.frameLoss` probe,
-        /// which the UI tests' `FrameLossRegressionResult` parses. Every field
-        /// named here is part of that contract; dropping one silently breaks
-        /// the regression. `regressionSummaryIsParseable` pins it.
+        /// The host's UI tests parse this line from the
+        /// `player.regression.frameLoss` probe (`FrameLossRegressionResult`),
+        /// so every field is part of that contract.
         var regressionSummary: String {
             String(
                 format: "%.2f%% (%d/%d) · corrupt %d · stalls %d · aStalls %d · aDry %d · aGaps %d · minQ %d · peak %.0f MB (+%.0f) · @%.0f+%.0fs",
@@ -106,8 +104,7 @@ nonisolated struct FrameLossBench: Equatable {
         minimumAvailableBytes = .max
     }
 
-    /// Feeds one snapshot; returns the result once, on the sample that
-    /// completes the window.
+    /// Returns the result once, on the sample that completes the window.
     mutating func record(_ sample: Sample) -> Result? {
         switch phase {
         case .done:

@@ -11,7 +11,7 @@ public nonisolated struct BurnedInSubtitleStyle: Sendable, Equatable {
     public var textColor: SubtitleTextColor
     public var edgeColor: SubtitleTextColor
     public var edge: Edge
-    /// Drawn behind each cue; its alpha is the box's opacity.
+    /// Drawn behind each cue, with its alpha as the box's opacity.
     public var backgroundColor: SubtitleTextColor
     /// Line height as a fraction of the picture's height, drawn within
     /// 0.01 to 0.25. A value that is not finite draws at the default.
