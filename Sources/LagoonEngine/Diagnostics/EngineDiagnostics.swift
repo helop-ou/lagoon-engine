@@ -1,8 +1,8 @@
 import Foundation
 import os
 
-/// What the engine observed, in its own vocabulary. A host maps these to its
-/// own schema; by default they are discarded.
+/// What the engine observed, in its own vocabulary. Discarded unless a host
+/// installs a sink.
 ///
 /// A struct rather than an enum, so a new event is not a breaking change: a
 /// host's switch over it needs a `default`. Add each new event to `allCases`.

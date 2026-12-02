@@ -1,11 +1,9 @@
 import Foundation
 
-/// The one playback cache in the process.
-///
-/// Shared rather than per engine because its invariant is process-wide: one
-/// active scope and at most one staged successor. The successor warms while the
-/// outgoing engine plays, and a handoff stops that engine before the next
-/// opens, so the coordinator must outlive any one engine.
+/// The one playback cache in the process: one active scope and at most one
+/// staged successor. Shared rather than per engine because the successor warms
+/// while the outgoing engine plays, so the coordinator must outlive any one
+/// engine.
 @MainActor
 enum PlaybackCacheOwner {
     static let coordinator = PlaybackCacheCoordinator(
@@ -20,7 +18,7 @@ public nonisolated struct PlaybackBufferState: Equatable, Sendable {
     /// Whether a cache sits in front of the bytes. False for a local file, an
     /// uncached manifest, and after stop.
     public let isActive: Bool
-    /// Fraction of the file cached, 0 to 1; nil when the length is unknown.
+    /// Fraction of the file cached, 0 to 1, or nil when the length is unknown.
     public let bufferedFraction: Double?
     /// The cached byte ranges as fractions of the whole, for a scrub bar.
     public let bufferedRanges: [PlaybackBufferedRange]

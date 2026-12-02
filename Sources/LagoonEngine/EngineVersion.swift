@@ -3,7 +3,7 @@ import Libavformat
 
 /// This package's identity, for a host's About screen and crash reports.
 /// SwiftPM cannot tell a consumer a package's version, so it lives here and
-/// must move with the release tag: see "Releasing" in the contributing guide.
+/// must move with the release tag.
 public nonisolated enum EngineVersion {
     /// This package's own version, as its tag spells it.
     public static let current = "2.1.2"

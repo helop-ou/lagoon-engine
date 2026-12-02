@@ -48,7 +48,7 @@ nonisolated final class SubtitleDecoder {
               gotSubtitle != 0 else { return [] }
         defer { avsubtitle_free(&subtitle) }
 
-        // avcodec rebases subtitle pts to AV_TIME_BASE; display times are
+        // avcodec rebases subtitle pts to AV_TIME_BASE, and display times are
         // millisecond offsets from it.
         let base: Double = if subtitle.pts != Int64.min {
             Double(subtitle.pts) / 1_000_000

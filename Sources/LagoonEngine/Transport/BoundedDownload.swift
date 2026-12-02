@@ -66,8 +66,8 @@ public nonisolated final class BoundedDownload: Sendable {
     }
 }
 
-/// URLSession owns this delegate; it does not own the session. Transfers leave
-/// the locked map on every completion and cancellation path.
+/// URLSession owns this delegate, and the delegate does not own the session.
+/// Transfers leave the locked map on every completion and cancellation path.
 private nonisolated final class DownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var transfers: [Int: DownloadTransfer] = [:]
@@ -98,10 +98,9 @@ private nonisolated final class DownloadDelegate: NSObject, URLSessionDataDelega
             completionHandler(nil)
             return
         }
-        // URLSession handles redirects and TLS trust. Never copy Authorization
-        // or API keys onto the redirected request by hand. Leaving the host,
-        // keep only headers that carry no credential: URLSession drops
-        // Authorization itself, but not a proxy's service token.
+        // Never copy Authorization or API keys onto the redirected request by
+        // hand. Leaving the host, keep only headers that carry no credential:
+        // URLSession drops Authorization itself, but not a proxy's service token.
         var redirected = request
         if to.host()?.lowercased() != from.host()?.lowercased() {
             for name in (redirected.allHTTPHeaderFields ?? [:]).keys
@@ -165,7 +164,7 @@ private nonisolated final class DownloadTransfer: @unchecked Sendable {
             return true
         }
         guard active else { return false }
-        // Keep a small error body for the server's provider messages; auth
+        // Keep a small error body for the server's provider messages. Auth
         // failures need none.
         if !statusCodes.contains(http.statusCode) {
             if [401, 403, 429].contains(http.statusCode) {

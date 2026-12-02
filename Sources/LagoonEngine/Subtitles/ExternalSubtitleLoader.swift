@@ -15,15 +15,14 @@ public nonisolated enum ExternalSubtitleLoader {
         _ = try await parse(data, language: language)
     }
 
-    /// `authorization` sends the credential as a header instead of in
-    /// `track.url`'s query, since a failed request can log its full URL.
-    /// A loaded sidecar: its cues, and for ASS/SSA the script as UTF-8 for
-    /// libass, which draws it when it can.
+    /// A loaded sidecar's cues, and for ASS/SSA its script as UTF-8 for libass.
     struct Loaded {
         let cues: [SubtitleCue]
         let styledScript: Data?
     }
 
+    /// `authorization` sends the credential as a header instead of in
+    /// `track.url`'s query, since a failed request can log its full URL.
     static func load(
         _ track: ExternalSubtitleTrack,
         using downloader: BoundedDownload,
@@ -44,7 +43,7 @@ public nonisolated enum ExternalSubtitleLoader {
         return Loaded(cues: cues, styledScript: styledScript(from: data, language: track.language))
     }
 
-    /// The script re-encoded as UTF-8 when it is ASS or SSA; libass is given
+    /// The script re-encoded as UTF-8 when it is ASS or SSA. libass is given
     /// no codepage, so it must not see the original encoding.
     static func styledScript(from data: Data, language: String?) -> Data? {
         guard let text = SubtitleTextDecoder.text(from: data, languageHint: language),
@@ -52,7 +51,6 @@ public nonisolated enum ExternalSubtitleLoader {
         return Data(text.utf8)
     }
 
-    /// An ASS or SSA script with at least one Dialogue event.
     static func hasScriptEvents(_ data: Data, language: String?) -> Bool {
         guard let text = SubtitleTextDecoder.text(from: data, languageHint: language),
               text.prefix(4_096).contains("[Script Info]") else { return false }
@@ -71,8 +69,8 @@ public nonisolated enum ExternalSubtitleLoader {
             }
             let cues = SubtitleParser.cues(from: data, languageHint: language)
             try Task.checkCancellation()
-            // A signs-only script can be all drawings, with no text to parse;
-            // libass still draws it.
+            // A signs-only script can be all drawings, with no text to parse,
+            // and libass still draws it.
             guard !cues.isEmpty || hasScriptEvents(data, language: language) else {
                 throw SubtitleFileError.unsupportedFile
             }

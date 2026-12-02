@@ -1,12 +1,8 @@
 import Darwin
 import Foundation
 
-/// Where the CPU goes while software video decodes.
-///
-/// A software decoder shares six cores with the rest of the process and system.
-/// This samples every thread (`thread_info(THREAD_EXTENDED_INFO)`: name, CPU
-/// time, priority) and every core (`host_processor_info`), and prints the
-/// deltas as one `CPUTrace` line per decode-trace tick. Off unless
+/// Where the CPU goes while software video decodes: per-thread and per-core
+/// deltas, one `CPUTrace` line per decode-trace tick. Off unless
 /// `-debug.decodeTrace YES`.
 public nonisolated final class ProcessCPUTrace: @unchecked Sendable {
     public init() {}
@@ -16,7 +12,7 @@ public nonisolated final class ProcessCPUTrace: @unchecked Sendable {
     static public let enabled = EngineTuning.current.tracesDecodeThreads
 
     /// GCD threads are anonymous, so the decode queue tags the thread it last
-    /// ran on. It matters most because it blocks inside libavcodec.
+    /// ran on.
     nonisolated(unsafe) private static var decodeThreadID: UInt64 = 0
     nonisolated(unsafe) private static var mainThreadID: UInt64 = 0
 
@@ -160,11 +156,8 @@ public nonisolated final class ProcessCPUTrace: @unchecked Sendable {
     }
 }
 
-/// Experiment: raise the scheduling class of dav1d's worker threads.
-///
-/// dav1d's `pthread_create` threads land in the legacy priority-31 band, below
-/// every `.userInitiated` queue here. `-debug.dav1dWorkerQoS userInitiated` (or
-/// `userInteractive`) overrides QoS on each `dav1d-worker` thread after the
+/// dav1d's `pthread_create` workers land in the legacy priority-31 band, below
+/// every `.userInitiated` queue. `-debug.dav1dWorkerQoS` raises them after the
 /// decoder opens. Diagnostic only: the overrides live for the whole process.
 nonisolated enum Dav1dWorkerQoS {
     static let defaultsKey = "debug.dav1dWorkerQoS"

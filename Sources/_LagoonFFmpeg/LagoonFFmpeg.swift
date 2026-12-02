@@ -1,7 +1,7 @@
 import LagoonPixelOps
 
 /// SIMD pixel primitives. FFmpeg emits planar 4:2:0 but Core Video wants
-/// NV12/P010, and doing the chroma zip in Swift used the software decoder's
+/// NV12/P010, and a chroma zip in Swift would take the software decoder's
 /// whole real-time budget on Apple TV.
 public enum LagoonPixelConversion {
     public static func interleave420Chroma(

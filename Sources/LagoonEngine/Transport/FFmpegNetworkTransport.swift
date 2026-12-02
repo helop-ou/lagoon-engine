@@ -84,7 +84,7 @@ private final class FFmpegTransportSessionDelegate: NSObject, URLSessionDataDele
 
     /// The one place URLSession would carry the credential across origins
     /// itself. A redirect keeps the header only where the authorization
-    /// applies, rebuilt exactly like the first request; elsewhere it is
+    /// applies, rebuilt exactly like the first request. Elsewhere it is
     /// stripped.
     func urlSession(
         _ session: URLSession,
@@ -107,8 +107,7 @@ private final class FFmpegTransportSessionDelegate: NSObject, URLSessionDataDele
     }
 }
 
-/// Owns every AVIOContext one AVFormatContext opens. http and https go through
-/// URLSession because libavformat has no network stack.
+/// Owns every AVIOContext one AVFormatContext opens.
 nonisolated final class FFmpegNetworkTransport: @unchecked Sendable {
     private struct TrackedContext {
         let io: FFmpegCachedIO
@@ -188,8 +187,8 @@ nonisolated final class FFmpegNetworkTransport: @unchecked Sendable {
         }
     }
 
-    /// The io_open implementation (also callable directly by tests). Returns
-    /// 0 and writes `output.pointee` on success, or a negative AVERROR.
+    /// The io_open implementation. Returns 0 and writes `output.pointee` on
+    /// success, or a negative AVERROR.
     func open(
         context: UnsafeMutablePointer<AVFormatContext>?,
         output: UnsafeMutablePointer<UnsafeMutablePointer<AVIOContext>?>?,
@@ -214,7 +213,7 @@ nonisolated final class FFmpegNetworkTransport: @unchecked Sendable {
         }
     }
 
-    /// The io_close2 implementation. Frees a context this transport opened;
+    /// The io_close2 implementation. Frees a context this transport opened and
     /// passes anything else to `avio_closep`.
     func close(_ context: UnsafeMutablePointer<AVIOContext>?) -> Int32 {
         guard let context else { return 0 }
@@ -401,7 +400,7 @@ nonisolated final class FFmpegNetworkTransport: @unchecked Sendable {
 }
 
 /// A sequential-first byte source for one URL: streams a ranged GET and serves
-/// reads at the stream position; a read elsewhere restarts the GET there. AVIO
+/// reads at the stream position. A read elsewhere restarts the GET there. AVIO
 /// already buffers ahead, so a request per refill would be wasted overhead.
 nonisolated final class URLSessionByteSource: FFmpegByteSource, @unchecked Sendable {
     /// Bytes buffered ahead of the reader.
@@ -412,7 +411,7 @@ nonisolated final class URLSessionByteSource: FFmpegByteSource, @unchecked Senda
         /// this.
         var resumeBelow = 2 * 1_024 * 1_024
         /// Past this, a ranged response is ended. URLSession's suspend is
-        /// advisory, and a fast link kept delivering into a suspended task.
+        /// advisory: a fast link keeps delivering into a suspended task.
         var endAbove = 16 * 1_024 * 1_024
     }
     /// Less than this in `stallTimeout` while a read waits is a stalled
@@ -447,14 +446,14 @@ nonisolated final class URLSessionByteSource: FFmpegByteSource, @unchecked Senda
     private var receivedBytes: Int64 = 0
     /// A ranged response, which can be asked again from any offset.
     private var responseRanged = false
-    /// Ended at `buffering.endAbove`; the buffer is still good.
+    /// Ended at `buffering.endAbove`, with the buffer still good.
     private var parked = false
     private var retryCount = 0
-    /// When the current run of failures began; cleared by a served read.
+    /// When the current run of failures began, cleared by a served read.
     private var firstFailureAt: Date?
     private var closed = false
 
-    /// AVIO buffer size; see `FFmpegCachedIO`.
+    /// Also sizes the AVIO buffer.
     var requestSize: Int64 { 256 * 1_024 }
 
     var contentLength: Int64? {
@@ -709,7 +708,7 @@ nonisolated final class URLSessionByteSource: FFmpegByteSource, @unchecked Senda
         guard !closed, taskIdentifier == activeTask?.taskIdentifier else { return }
         if let error {
             if let urlError = error as? URLError, urlError.code == .cancelled {
-                // Superseded by a newer read or cancelled by teardown; not a
+                // Superseded by a newer read or cancelled by teardown, not a
                 // failure.
             } else {
                 pendingError = error

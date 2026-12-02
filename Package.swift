@@ -1,14 +1,11 @@
 // swift-tools-version:6.2
 
-// Lagoon's playback engine and the native libraries it decodes with, as one
-// package. They cannot be a nested package: SwiftPM does not resolve a path
-// dependency inside a package fetched from a URL.
+// The native libraries cannot be a nested package: SwiftPM does not resolve a
+// path dependency inside a package fetched from a URL.
 //
-// Every native library is built here or vendored with its provenance; nothing
-// is fetched at resolve time. The four FFmpeg libraries come from one configure
-// (scripts/build-ffmpeg.py) without the network stack, since HTTP and
-// certificate trust live in `FFmpegNetworkTransport`. That keeps them
-// LGPL-2.1-or-later with no GnuTLS; see Artifacts/FFmpeg.README.md.
+// Every native library is built here or vendored, so nothing is fetched at
+// resolve time. FFmpeg is built without its network stack, which keeps it
+// LGPL-2.1-or-later with no GnuTLS. See Artifacts/FFmpeg.README.md.
 
 import PackageDescription
 
@@ -32,7 +29,6 @@ let package = Package(
             ],
             path: "Sources/LagoonEngine",
             swiftSettings: [
-                // Default MainActor isolation, matching the host app.
                 .defaultIsolation(MainActor.self),
                 .swiftLanguageMode(.v5),
             ]
@@ -100,8 +96,8 @@ let package = Package(
             publicHeadersPath: "include",
             cSettings: [
                 // Xcode 26 enables coverage for package targets even when the
-                // app's Release config disables it. These are per-pixel hot
-                // loops, so turn it off here.
+                // app's Release config disables it, and these are per-pixel
+                // hot loops.
                 .unsafeFlags(
                     ["-fno-profile-instr-generate", "-fno-coverage-mapping"],
                     .when(configuration: .release)
@@ -128,19 +124,14 @@ let package = Package(
             // Rebuild/provenance: scripts/build-ffmpeg.py.
             path: "Artifacts/Libswresample.xcframework"
         ),
-        // dav1d 1.5.4, built by scripts/build-dav1d.sh with its assembly kept.
-        // mpvkit's build disabled the assembly, and AV1 then decoded at
-        // 11.4 fps against the 23.976 a 4K episode needs on Apple TV.
-        // Vendored: there is no upstream binary to point at.
+        // dav1d 1.5.4, built by scripts/build-dav1d.sh with its assembly kept:
+        // without it, 4K AV1 decodes below real time on Apple TV.
         .binaryTarget(
             name: "Libdav1d",
             path: "Artifacts/Libdav1d.xcframework"
         ),
-        // libdovi: the dolby_vision crate's C API (dovi_tool, MIT), to rewrite
-        // a Dolby Vision profile 7 RPU as profile 8.1 in flight. Vendored from
-        // superuser404notfound/LibDovi 2.1.0 (dolby_vision 3.4.0), static,
-        // local symbols stripped. The tvOS simulator slice is arm64 only
-        // (x86_64-apple-tvos is a tier-3 Rust target). Provenance:
+        // libdovi (dovi_tool, MIT) rewrites a Dolby Vision profile 7 RPU as
+        // profile 8.1. Its tvOS simulator slice is arm64 only. Provenance:
         // Artifacts/Libdovi.README.md.
         .binaryTarget(
             name: "Libdovi",

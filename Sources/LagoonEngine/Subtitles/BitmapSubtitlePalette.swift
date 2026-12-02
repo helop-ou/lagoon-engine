@@ -30,8 +30,7 @@ nonisolated enum BitmapSubtitlePalette: Equatable {
 
     /// libavcodec's PGS decoder turns every entry into RGB with the BT.709
     /// matrix, whatever the title. On a PQ title white then sits near 60% and
-    /// would draw as grey. This undoes that matrix, reads the entry as
-    /// BT.2020 in PQ, and places its light against graphics white.
+    /// would draw as grey.
     private static func displayColor(pq argb: UInt32) -> UInt32 {
         let red = Double((argb >> 16) & 0xFF) / 255
         let green = Double((argb >> 8) & 0xFF) / 255

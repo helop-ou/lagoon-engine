@@ -3,10 +3,8 @@ import Foundation
 /// What an engine tells a host about its internals, for a HUD, a decode trace
 /// or an incident report.
 ///
-/// Separate from `PlayerEngine`, which is all a host needs to play something.
-/// Without this a host would have to name the concrete engine, and a second
-/// engine could never supply a HUD. Every member is a read; nothing here
-/// changes playback.
+/// Separate from `PlayerEngine`, so a host can show a HUD without naming the
+/// concrete engine. Every member is a read: nothing here changes playback.
 @MainActor
 public protocol PlayerEngineDiagnostics: AnyObject {
     // MARK: Audio delivery
@@ -48,7 +46,7 @@ public protocol PlayerEngineDiagnostics: AnyObject {
     func refreshVideoPerformanceMetrics()
 
     /// The most decoded frames the engine will ever hold. Use this for a
-    /// worst-case memory line; `videoQueueHardLimitDiagnostic` moves with
+    /// worst-case memory line: `videoQueueHardLimitDiagnostic` moves with
     /// delivery.
     var decodedVideoQueueCeiling: Int { get }
 
@@ -65,7 +63,7 @@ public protocol PlayerEngineDiagnostics: AnyObject {
     /// Media seconds the demuxer has read past the clock. Without a byte cache
     /// this is the whole cushion against a slow segment.
     var demuxReadAheadSeconds: Double { get }
-    /// Which limit last stopped the demuxer reading; nil while it reads.
+    /// Which limit last stopped the demuxer reading, or nil while it reads.
     var demuxReadAheadLimit: DemuxReadAheadLimit? { get }
     /// How many subtitle cues are live.
     var subtitleCueCountDiagnostic: Int { get }

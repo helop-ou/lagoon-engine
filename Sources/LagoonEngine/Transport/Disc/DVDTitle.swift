@@ -31,7 +31,7 @@ nonisolated enum DVDDisc {
     /// The largest title set, its parts laid end to end.
     ///
     /// Chosen by size, not from the IFO program chains. Right for a single
-    /// film; a disc of episodes plays them in sequence, a known limitation.
+    /// film, but a disc of episodes plays them in sequence.
     static func mainTitle(in volume: UDFVolume) throws -> DiscStreamMap {
         guard let videoTS = try volume.entry(at: directory) else {
             throw DiscImageError.noTitle
@@ -76,8 +76,8 @@ nonisolated enum DVDDisc {
 /// a mislabelled `IsoType` upstream cannot mislead it.
 nonisolated enum DiscTitle {
     struct Selection {
-        /// The source playlist of a Blu-ray title, for diagnostics; nil for a
-        /// DVD.
+        /// The source playlist of a Blu-ray title, for diagnostics, or nil for
+        /// a DVD.
         let playlist: BlurayPlaylist?
         let stream: DiscStreamMap
     }

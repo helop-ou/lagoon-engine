@@ -32,7 +32,7 @@ public nonisolated struct MediaRequestAuthorization: Sendable, Equatable {
     }
 
     /// Same scheme, host (case-insensitive) and effective port as `origin`. The
-    /// only same-origin check; nothing else reimplements it.
+    /// only same-origin check: nothing else reimplements it.
     public func applies(to url: URL) -> Bool {
         url.scheme?.lowercased() == origin.scheme?.lowercased()
             && url.host?.lowercased() == origin.host?.lowercased()
@@ -40,7 +40,7 @@ public nonisolated struct MediaRequestAuthorization: Sendable, Equatable {
     }
 
     /// Strips `queryNames` from the URL and sets the headers when the request
-    /// targets `origin`; leaves other requests untouched.
+    /// targets `origin`. Leaves other requests untouched.
     public func apply(to request: inout URLRequest) {
         guard let url = request.url, applies(to: url) else { return }
         request.url = strippingCredentials(from: url)
@@ -65,7 +65,7 @@ public nonisolated struct MediaRequestAuthorization: Sendable, Equatable {
     }
 
     /// A request for `url` with the credential moved into the header when it
-    /// targets `origin`; other origins get an ordinary, untouched request.
+    /// targets `origin`. Other origins get an ordinary, untouched request.
     public func request(for url: URL, timeoutInterval: TimeInterval? = nil) -> URLRequest {
         var request = URLRequest(url: url)
         if let timeoutInterval {
@@ -75,7 +75,7 @@ public nonisolated struct MediaRequestAuthorization: Sendable, Equatable {
         return request
     }
 
-    /// The URL with `queryNames` removed (used by tests and by `apply`).
+    /// The URL with `queryNames` removed.
     public func strippingCredentials(from url: URL) -> URL {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let items = components.queryItems, !items.isEmpty else {

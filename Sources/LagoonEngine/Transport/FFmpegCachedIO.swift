@@ -140,10 +140,9 @@ nonisolated final class FFmpegCachedIO {
             failures?.served()
             return Int32(data.count)
         } catch {
-            // EOF is only the end of a successfully read resource. Reporting a
-            // range, auth, network or storage failure as EOF made libavformat
-            // end a truncated movie as complete; an I/O error keeps the
-            // demuxer's retry path in charge.
+            // Never report a failure as EOF: libavformat would end a truncated
+            // movie as complete. An I/O error keeps the demuxer's retry path in
+            // charge.
             failures?.record(error)
             return avIOErrorIO
         }

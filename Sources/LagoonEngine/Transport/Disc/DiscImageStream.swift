@@ -3,7 +3,7 @@ import Foundation
 /// What `FFmpegCachedIO` needs from the source beneath it: the playback cache,
 /// or a disc title mapped onto one.
 nonisolated protocol FFmpegByteSource: AnyObject {
-    /// Bytes one cache miss fetches; the AVIO buffer is sized to match.
+    /// Bytes one cache miss fetches. The AVIO buffer is sized to match.
     var requestSize: Int64 { get }
     /// The length AVIO reports for `SEEK_SIZE`, nil while it is unknown.
     var contentLength: Int64? { get }
@@ -11,7 +11,7 @@ nonisolated protocol FFmpegByteSource: AnyObject {
     func setTimelineAnchor(byteOffset: Int64, timeFraction: Double)
 }
 
-// The scope is used off the main actor; without `nonisolated` Swift 6 treats
+// The scope is used off the main actor. Without `nonisolated` Swift 6 treats
 // the conformance as main-actor-bound.
 nonisolated extension PlaybackCacheScope: FFmpegByteSource {}
 
@@ -35,7 +35,7 @@ nonisolated final class PlaybackCacheDiscSource: DiscImageSource {
 }
 
 /// A Blu-ray title as one contiguous stream over the image. FFmpeg reads and
-/// seeks in title bytes; this reads in image bytes.
+/// seeks in title bytes, and this reads in image bytes.
 nonisolated final class DiscImageStream: FFmpegByteSource {
     private let source: any FFmpegByteSource
     private let map: DiscStreamMap

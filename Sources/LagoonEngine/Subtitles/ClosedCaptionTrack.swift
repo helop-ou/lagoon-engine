@@ -30,8 +30,8 @@ nonisolated final class ClosedCaptionTrack {
         self.depth = max(depth, 1)
     }
 
-    /// One picture's `cc_data` triplets at its presentation time; the events
-    /// of pictures now due.
+    /// Takes one picture's `cc_data` triplets at its presentation time and
+    /// returns the events of pictures now due.
     func add(_ captions: Data, pts: Int64) -> [SubtitleEvent] {
         held.append((pts, captions))
         held.sort { $0.pts < $1.pts }

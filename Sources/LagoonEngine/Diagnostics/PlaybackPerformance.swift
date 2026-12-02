@@ -202,9 +202,9 @@ nonisolated private final class State: @unchecked Sendable {
             uncleanDestructions += 1
         }
         shuttingDownEngines.remove(id)
-        // Keep demux/renderer membership. Renderer removal is asynchronous and
-        // can outlive the engine; its AVFoundation completion must balance the
-        // counter, or the benchmark should fail visibly.
+        // Keep demux and renderer membership: renderer removal can outlive the
+        // engine, and its completion must balance the counter or the benchmark
+        // fails visibly.
         lock.unlock()
     }
 
@@ -254,7 +254,7 @@ nonisolated private final class State: @unchecked Sendable {
 public nonisolated struct MemorySnapshot {
     /// What jetsam weighs against the per-process limit.
     public let footprintBytes: Int64
-    /// Headroom left before that limit; 0 when the platform won't report it.
+    /// Headroom left before that limit, or 0 when the platform won't report it.
     public let availableBytes: Int
 
     public var footprintMB: Double { Double(footprintBytes) / 1_048_576 }
@@ -279,7 +279,7 @@ public nonisolated struct MemorySnapshot {
 
 /// Estimated storage of a decoded 4:2:0 surface: NV12 is 1.5 bytes per pixel,
 /// P010 3. Covers the engine's visible queue only, not VideoToolbox or renderer
-/// surfaces; the bench peak is the authority on the process ceiling.
+/// surfaces. The bench peak is the authority on the process ceiling.
 public nonisolated enum DecodedFrameMemory {
     static public func bytesPer420Frame(width: Int, height: Int, bitDepth: Int) -> Int64 {
         guard width > 0, height > 0 else { return 0 }

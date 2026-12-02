@@ -123,7 +123,7 @@ nonisolated struct DiscStreamMap: Equatable {
     }
 
     /// Where `offset` lands in the image and how much can be read before the
-    /// next extent; nil past the end. Binary search, since a title can have
+    /// next extent, or nil past the end. Binary search, since a title can have
     /// hundreds of extents and this runs on every read.
     func locate(_ offset: Int64) -> (imageOffset: Int64, available: Int)? {
         guard offset >= 0, offset < length, !extents.isEmpty else { return nil }

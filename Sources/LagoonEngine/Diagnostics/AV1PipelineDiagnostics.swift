@@ -1,8 +1,7 @@
 import Foundation
 
 /// Benchmark-only timing storage. Recording is allocation-light and silent,
-/// since printing per frame would change what is measured. Samples are sorted
-/// only for the summary.
+/// since printing per frame would change what is measured.
 nonisolated final class PipelineStageTimings: @unchecked Sendable {
     /// Over thirteen minutes at 24 fps, and bounded so a diagnostic left on
     /// cannot leak without limit.
