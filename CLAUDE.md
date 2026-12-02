@@ -19,7 +19,7 @@ right and this file needs fixing.
 
 | Guide | Owns |
 | --- | --- |
-| [Coding standards](docs/standards.md) | Folder structure, the package boundary, concurrency, the hot path, verification |
+| [Coding standards](docs/standards.md) | Folder structure, the package boundary, concurrency, comments, the hot path, verification |
 | [The engine](docs/engine.md) | Pipeline, transport, lifecycle, memory, failure verdicts, external clock hooks, diagnostics |
 | [Engineering notes](docs/reference/README.md) | The mechanism and the measurements behind each contract |
 | [Codec support](docs/codec-support.md) | What decodes, and by which path. Generated from `EngineCodecSupport` |
