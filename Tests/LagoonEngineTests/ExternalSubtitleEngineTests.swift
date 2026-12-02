@@ -74,6 +74,21 @@ extension ScriptedDownloadTests {
             #expect(engine.currentSubtitleText == nil)
         }
 
+        /// The engine reports a failed load from the error the loader
+        /// throws, so the loader must not hide the server's answer.
+        @Test(arguments: [403, 500])
+        func aRefusedSidecarIsReportedWithTheServersStatus(_ status: Int) async throws {
+            DownloadStubProtocol.reset()
+            DownloadStubProtocol.set("/refused", .init(status: status, chunks: [Data("No access to /media/alex".utf8)]))
+            let downloader = BoundedDownload(configuration: DownloadStubProtocol.configuration())
+
+            let error = await #expect(throws: DownloadFailure.self) {
+                try await ExternalSubtitleLoader.load(Self.track("refused"), using: downloader)
+            }
+
+            #expect(PlaybackFailureDetail(stage: .subtitle, error: error).fields["httpStatus"] == .int(status))
+        }
+
         private func makeEngine() -> SampleBufferPlayerEngine {
             DownloadStubProtocol.reset()
             return SampleBufferPlayerEngine(
