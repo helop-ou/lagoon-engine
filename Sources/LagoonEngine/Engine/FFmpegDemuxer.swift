@@ -566,7 +566,7 @@ nonisolated final class FFmpegDemuxer {
         close()
         transportFailures.reset()
         let onStartupStage = onStartupStage
-        transportFailures.onFirstServedRead(onStartupStage.map { report in { report(.firstByte) } })
+        transportFailures.onFirstServedRead(onStartupStage.map { report in { @Sendable in report(.firstByte) } })
         formatContext = avformat_alloc_context()
         guard let allocated = formatContext else {
             throw DemuxError.openFailed("out of memory")

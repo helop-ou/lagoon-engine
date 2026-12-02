@@ -1876,7 +1876,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         case .decodeLocally:
             // The replacement ends in a seek, and the demux loop takes this
             // up there.
-            shared.withLock { $0.locallyDecodedAudio.insert(selected.streamIndex) }
+            shared.withLock { _ = $0.locallyDecodedAudio.insert(selected.streamIndex) }
             replaceAudioRenderer(renderer, for: fault, fields: fields)
         case .giveUp:
             audioRendererRecoveryExhausted = true
@@ -3075,7 +3075,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     /// The engine id of the closed captions in the video, outside the
     /// ordinals so no other track moves when they turn up.
-    static let closedCaptionTrackID = PlayerTrack.closedCaptionsEngineID
+    nonisolated static let closedCaptionTrackID = PlayerTrack.closedCaptionsEngineID
 
     nonisolated private static func subtitleStreamIndex(ordinal: Int, embedded: [Int32]) -> Int32 {
         if ordinal == closedCaptionTrackID { return ClosedCaptionTrack.streamIndex }

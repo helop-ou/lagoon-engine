@@ -82,7 +82,7 @@ nonisolated struct NetworkRetryPolicy: Sendable {
         return max(date.timeIntervalSince(now), 0)
     }
 
-    nonisolated(unsafe) private static let httpDate: DateFormatter = {
+    nonisolated private static let httpDate: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "GMT")
