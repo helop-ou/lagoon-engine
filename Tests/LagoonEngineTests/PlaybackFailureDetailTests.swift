@@ -88,6 +88,26 @@ struct PlaybackFailureDetailTests {
         #expect(detail.fields == ["stage": .string("seek"), "errorDomain": .string("ffmpeg"), "errorCode": .int(-5)])
     }
 
+    /// Every refusal has the same error code, so a credential the server
+    /// turned away and a file it no longer has differ only by the status.
+    @Test func aRefusedDownloadKeepsItsStatusButNotItsBody() {
+        let body = Data("Access denied to /media/alex/Sintel.srt".utf8)
+        let detail = PlaybackFailureDetail(stage: .subtitle, error: DownloadFailure.httpStatus(403, body))
+
+        #expect(detail.fields == [
+            "stage": .string("subtitle"),
+            "errorDomain": .string("LagoonEngine.DownloadFailure"),
+            "errorCode": .int(0),
+            "httpStatus": .int(403),
+        ])
+        #expect(detail.fingerprint == ["subtitle", "LagoonEngine.DownloadFailure", "0"])
+    }
+
+    @Test(arguments: [DownloadFailure.invalidResponse, .tooLarge(8), .unexpectedContentType, .truncated, .unsafeRedirect])
+    func aDownloadThatWasNotRefusedHasNoStatus(_ failure: DownloadFailure) {
+        #expect(PlaybackFailureDetail(stage: .subtitle, error: failure).fields["httpStatus"] == nil)
+    }
+
     /// Reports are grouped by these names, so a stage keeps the one it had
     /// as an enum case.
     @Test func theEnginesStagesKeepTheNamesReportsAreGroupedBy() {
