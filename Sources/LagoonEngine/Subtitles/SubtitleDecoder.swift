@@ -135,12 +135,17 @@ nonisolated final class SubtitleDecoder {
 
     // MARK: - Bitmap
 
+    /// Wider and taller than any subtitle plane, UHD PGS included. A damaged
+    /// stream can declare any size, and the RGBA copy is four bytes a pixel.
+    static let maximumBitmapSide = 4_096
+
     /// PAL8 rect to premultiplied RGBA CGImage, positioned on the codec's
     /// graphics plane (the video-sized plane for PGS).
-    private func bitmap(from rect: UnsafeMutablePointer<AVSubtitleRect>) -> SubtitleImage? {
+    func bitmap(from rect: UnsafeMutablePointer<AVSubtitleRect>) -> SubtitleImage? {
         let width = Int(rect.pointee.w)
         let height = Int(rect.pointee.h)
-        guard width > 0, height > 0,
+        guard (1...Self.maximumBitmapSide).contains(width),
+              (1...Self.maximumBitmapSide).contains(height),
               let indices = rect.pointee.data.0,
               let paletteData = rect.pointee.data.1 else { return nil }
         let lineSize = Int(rect.pointee.linesize.0)
