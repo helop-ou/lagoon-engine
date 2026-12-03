@@ -18,7 +18,9 @@ extension ScriptedDownloadTests {
                 isDownloaded: true
             ))
             #expect(engine.subtitleTracks.count == 1)
-            try await eventuallyTrue { engine.subtitleTracks.first?.isSelected == true }
+            // The selection lands on the main actor, which a loaded simulator
+            // running the other suites can hold for seconds.
+            try await eventuallyTrue(timeout: .seconds(10)) { engine.subtitleTracks.first?.isSelected == true }
             let track = try #require(engine.subtitleTracks.first)
             #expect(track.isSelected)
             #expect(track.source == .downloaded)
@@ -29,7 +31,7 @@ extension ScriptedDownloadTests {
             let engine = makeEngine()
             defer { engine.shutdown() }
             engine.addExternalSubtitle(Self.track("working", data: Self.cues("Working captions")))
-            try await eventuallyTrue { engine.subtitleTracks.first?.isSelected == true }
+            try await eventuallyTrue(timeout: .seconds(10)) { engine.subtitleTracks.first?.isSelected == true }
             #expect(engine.currentSubtitleText == "Working captions")
             DownloadStubProtocol.set("/replacement", .init(status: 404, chunks: [Data()]))
             engine.addExternalSubtitle(Self.track("replacement"))
