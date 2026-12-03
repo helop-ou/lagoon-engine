@@ -113,7 +113,7 @@ struct SpeechDetectorTests {
     }
 
     @Test func audioBeyondTheBacklogIsDropped() throws {
-        let gate = DispatchSemaphore(value: 0)
+        let gate = OneShotGate()
         let detector = try Self.detector(channels: 2, gate: gate)
         Self.hear(detector, channels: 2, from: 0, seconds: 60, loud: [0, 1])
         gate.signal()
@@ -158,7 +158,7 @@ struct SpeechDetectorTests {
     private static let timeBase = AVRational(num: 1, den: rate)
     private static let packetSamples = 1_024
 
-    private static func detector(channels: Int32, gate: DispatchSemaphore? = nil) throws -> SpeechDetector {
+    private static func detector(channels: Int32, gate: OneShotGate? = nil) throws -> SpeechDetector {
         var parameters: UnsafeMutablePointer<AVCodecParameters>? = avcodec_parameters_alloc()
         defer { avcodec_parameters_free(&parameters) }
         let current = try #require(parameters)
@@ -219,21 +219,17 @@ struct SpeechDetectorTests {
 /// Speech wherever the signal is loud: one 0.1 s window per 0.1 s of audio.
 private nonisolated final class LoudnessClassifier: SpeechClassifier {
     private let report: @Sendable (SpeechWindow) -> Void
-    private let gate: DispatchSemaphore?
+    private let gate: OneShotGate?
     private var pending: [Float] = []
     private var pendingPosition: Int64 = 0
-    private var waited = false
 
-    init(report: @escaping @Sendable (SpeechWindow) -> Void, gate: DispatchSemaphore? = nil) {
+    init(report: @escaping @Sendable (SpeechWindow) -> Void, gate: OneShotGate? = nil) {
         self.report = report
         self.gate = gate
     }
 
     func analyze(_ samples: UnsafeBufferPointer<Float>, atFramePosition position: Int64) {
-        if let gate, !waited {
-            waited = true
-            gate.wait()
-        }
+        gate?.passOnce()
         if position != pendingPosition + Int64(pending.count) {
             pending.removeAll()
             pendingPosition = position
@@ -323,6 +319,27 @@ struct SoundAnalysisSpeechClassifierTests {
     private static func tone(seconds: Double) -> [Float] {
         let rate = SoundAnalysisSpeechClassifier.sampleRate
         return (0..<Int(seconds * rate)).map { Float(sin(2 * Double.pi * 300 * Double($0) / rate) * 0.25) }
+    }
+}
+
+/// Holds the first caller until opened, and no one after: the detector
+/// makes a new classifier after the gap its dropped backlog leaves, and that
+/// one must not wait for a second opening that never comes.
+private nonisolated final class OneShotGate: @unchecked Sendable {
+    private let semaphore = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var held = false
+
+    func passOnce() {
+        let first = lock.withLock {
+            defer { held = true }
+            return !held
+        }
+        if first { semaphore.wait() }
+    }
+
+    func signal() {
+        semaphore.signal()
     }
 }
 
