@@ -823,3 +823,67 @@ is drawn and nothing changes.
 
 `PictureInPictureSubtitleTests` pins the blend values, the HDR white levels,
 the layout, drawing into decoded H.264, and drawing through a copy.
+
+### Subtitle sync
+
+A side-loaded subtitle file made for another release of a title starts early
+or late, drifts when it was timed for another frame rate, or jumps at each ad
+break when it was cut from a broadcast. Sync hears where the audio holds
+speech and moves the file onto it. Everything runs on the device.
+
+- **Hearing.** `SpeechDetector` decodes the selected audio track again, on
+  its own utility queue, from packets the demux loop clones, because
+  playback's own output may be shaped, downmixed or never decoded. It mixes
+  to the dialogue channel (the centre of a surround track, which carries the
+  dialogue while the front pair carries almost none, or the mid of stereo),
+  resamples to 16 kHz and hands it to SoundAnalysis's built-in classifier,
+  whose speech labels vote for 10 ms frames. A plain energy detector was
+  never sure on the right subtitles without also being sure on wrong ones.
+- **Placing.** Audio is placed by its packets' timestamps, never by counting
+  samples: one test file has holes in its audio, and counting put its speech
+  16 s off by the end. SoundAnalysis keeps the last window's audio across a
+  jump in frame position and labels it with the new one, so a hole starts a
+  fresh analyzer. `aHoleInTheAudioStartsAFreshAnalyzer` pins it.
+- **Matching.** `SubtitleSpeechMatcher` scores each candidate fit by the
+  speech inside the file's spoken cues, taken less its mean over the second
+  around it, over offsets to ±30 s in 50 ms steps and then 10 ms, at the
+  plain rate and every pairing of 23.976, 24 and 25 frames a second. A
+  stretched fit must score 3% better than the plain one: without that, a
+  0.1% stretch won late in an in-step episode. The detector hears speech
+  0.115 s before subtitles normally start it, and the correction adds that
+  back.
+- **Trusting.** A fit counts only with 20 s of speech and 10 cues in the
+  window, a peak 6.5 standard deviations above every other fit tried, and an
+  offset short of the search's edge by 1.5 s, and subtitles move only when
+  two checks 30 s apart agree. An opening theme with a second of speech, and
+  fits pushed against the edge, each fooled a looser gate.
+- **Following.** `SubtitleSyncDecider` checks a window growing over the last
+  20 minutes, and a 3-minute one. The short one moves subtitles already in
+  step when two of its checks agree, at a peak of 5, at the same rate, more
+  than 0.5 s from what is applied: an ad break. The growing window then
+  starts again from the jump, or it pulls the subtitles back once the
+  evidence before the jump outweighs what follows. Once in step, a change
+  under 0.1 s is ignored, and a fit at the plain rate within 0.15 s leaves
+  the file as it is.
+- **Cost.** The engine listens only while a side-loaded track is selected,
+  sync is on and the viewer has not undone it. Until the first sync windows
+  overlap by 0.9, and after it by 0.5, which costs a fifth as much and is
+  coarse enough only to keep checking. On the tvOS simulator, optimised,
+  over 40 minutes of AC-3 5.1 (2026-12-03), as a share of one core: decoding
+  and mixing 0.15%, SoundAnalysis at 0.9 4.2 to 4.6%, at 0.5 0.96%. Natively
+  on a Mac SoundAnalysis at 0.9 took 1.6%.
+
+Measured on six titles (2026-12-03), each file moved 11 ways and played from
+the start and from 40% in, plus every title against another's subtitles:
+every moved file synced, in a median of 3 minutes. Cues after sync were
+within 0.165 s at the 90th percentile on five titles and 0.19 s on the sixth,
+held out from the tuning, none over a second, and no wrong subtitles were ever
+applied. An ad-break jump was followed in 2 to 5 minutes.
+
+`SubtitleSyncCorpusTests` holds the controller to those targets. It is
+opt-in: `LAGOON_SUBTITLE_SYNC_CORPUS` names a folder with a folder per title
+holding `ref.srt`, a text track known to be in step, and `listening.vad` and
+`watching.vad`, one byte per 10 ms from the start of the title, 1 where a
+classifier window centred there heard speech, at overlap 0.9 and 0.5: a
+`SpeechDetector` over the whole title at each overlap, its `votes` padded
+from frame 0. Run it with `SWIFT_OPTIMIZATION_LEVEL=-O`, or it takes minutes.

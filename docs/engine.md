@@ -182,6 +182,32 @@ remote control surface, anything that decides when playback starts.
   FFmpeg's probe otherwise waits for a subtitle to learn it, reading up to its
   5 MB or 5 s limit, and PGS draws on the video's plane anyway.
 
+## Subtitle sync
+
+A host turns it on with `setAutomaticSubtitleSync(true)`. A side-loaded
+subtitle track then syncs itself to the audio, usually within 2 to 3
+minutes, and `subtitleSync` says whether the engine is listening or what
+timing it applied.
+
+- **It listens only while it can help.** Only while a side-loaded track is
+  selected, sync is on and the viewer has not undone it. Otherwise the speech
+  detector does not exist and costs nothing. Until the first sync it listens
+  finely, and after it at a fifth of the cost.
+- **It never touches playback.** The detector decodes its own copy of the
+  selected audio track on its own queue, and drops what it cannot keep up
+  with rather than hold the demux loop.
+- **Wrong subtitles never move.** Subtitles move only when two checks agree
+  on a clear fit with enough speech behind it.
+- **A timing scales as well as offsets.** A cue at file time `t` plays at
+  `t × scale + offset`, for text, bitmap and styled subtitles alike, and the
+  viewer's `subtitleOffset` lands on top. `undoSubtitleSync()` puts the file
+  back on its own timing until a track is selected again.
+  `restoreSubtitleSync(_:trackID:)` applies a timing found earlier, which is
+  still checked.
+
+The mechanism and its measurements are in [subtitle
+sync](reference/codecs.md#subtitle-sync).
+
 ## Diagnostics
 
 The engine records events and reports incidents through
