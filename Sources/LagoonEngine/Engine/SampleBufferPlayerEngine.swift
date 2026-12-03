@@ -957,10 +957,10 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         let clamped = ((max(-30, min(30, seconds))) * 1000).rounded() / 1000
         guard clamped != subtitleOffset else { return }
         subtitleOffset = clamped
-        subtitleStore.setOffset(clamped)
+        subtitleStore.setTiming(offset: clamped)
         shared.withLock {
             $0.subtitleOffsetMilliseconds = Int64(clamped * 1000)
-            $0.styledSubtitleRenderer?.setOffset(milliseconds: $0.subtitleOffsetMilliseconds)
+            $0.styledSubtitleRenderer?.setTiming(offsetMilliseconds: $0.subtitleOffsetMilliseconds)
         }
         refreshSubtitles(at: timePosition)
     }
@@ -2606,7 +2606,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             guard state.styledSubtitleGeneration == generation else { return false }
             state.styledSubtitlePending = false
             state.styledSubtitleRenderer = made
-            made?.setOffset(milliseconds: state.subtitleOffsetMilliseconds)
+            made?.setTiming(offsetMilliseconds: state.subtitleOffsetMilliseconds)
             // Under the lock, so they reach libass before any later chunk.
             for chunk in state.pendingStyledChunks { made?.add(chunk) }
             state.pendingStyledChunks.removeAll()

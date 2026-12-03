@@ -13,7 +13,7 @@ struct SubtitleOffsetTests {
         store.add(SubtitleCue(start: 1, end: 2, text: "Line", images: []))
         store.add(SubtitleCue(start: 1, end: 2, text: nil, images: [try bitmap()]))
 
-        store.setOffset(1.5)
+        store.setTiming(offset: 1.5)
         #expect(store.active(at: 1.5).textCues.isEmpty)
         #expect(store.active(at: 1.5).images.isEmpty)
         let later = store.active(at: 3)
@@ -26,22 +26,42 @@ struct SubtitleOffsetTests {
         let store = SubtitleStore()
         store.replaceExternalTrack(with: [SubtitleCue(start: 10, end: 12, text: "Line", images: [])])
 
-        store.setOffset(-4)
+        store.setTiming(offset: -4)
         #expect(store.active(at: 7).textCues.map(\.text) == ["Line"])
         #expect(store.active(at: 9).textCues.isEmpty)
-        store.setOffset(0)
+        store.setTiming(offset: 0)
         #expect(store.active(at: 11).textCues.map(\.text) == ["Line"])
+    }
+
+    @Test func aScaleStretchesAnExternalTrack() {
+        let store = SubtitleStore()
+        store.replaceExternalTrack(with: [SubtitleCue(start: 10, end: 12, text: "Line", images: [])])
+        store.setTiming(offset: 1, scale: 1.5)
+        // 10-12 s in the file plays at 16-19 s.
+        #expect(store.active(at: 15.9).textCues.isEmpty)
+        #expect(store.active(at: 18.9).textCues.map(\.text) == ["Line"])
+        #expect(store.active(at: 19.1).textCues.isEmpty)
+    }
+
+    @Test func aStyledScriptRendersAtTheStretchedTime() throws {
+        let renderer = try #require(StyledSubtitleRenderer(
+            script: Data(StyledSubtitleRendererTests.script.utf8), fonts: [], videoSize: CGSize(width: 1920, height: 1080)
+        ))
+        renderer.setTiming(offsetMilliseconds: 0, scale: 2)
+        // The sign runs 1-3 s in the script, so 2-6 s here.
+        #expect(renderer.render(atMilliseconds: 1_500).isEmpty)
+        #expect(renderer.render(atMilliseconds: 5_500).count == 1)
     }
 
     @Test func aStyledScriptRendersAtTheShiftedTime() throws {
         let renderer = try #require(StyledSubtitleRenderer(
             script: Data(StyledSubtitleRendererTests.script.utf8), fonts: [], videoSize: CGSize(width: 1920, height: 1080)
         ))
-        renderer.setOffset(milliseconds: 2_000)
+        renderer.setTiming(offsetMilliseconds: 2_000)
         // The sign runs 1-3 s in the script.
         #expect(renderer.render(atMilliseconds: 1_500).isEmpty)
         #expect(renderer.render(atMilliseconds: 3_500).count == 1)
-        renderer.setOffset(milliseconds: -500)
+        renderer.setTiming(offsetMilliseconds: -500)
         #expect(renderer.render(atMilliseconds: 700).count == 1)
     }
 

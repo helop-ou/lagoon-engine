@@ -46,8 +46,9 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
     private let canvasHeight: Int
     private var timer: DispatchSourceTimer?
     private var lastPublishedEmpty = true
-    /// Queue-only. Positive shows the script later.
+    /// Queue-only. A script time `t` shows at `t × scale + offset`.
     private var offsetMilliseconds: Int64 = 0
+    private var scale: Double = 1
     /// Render and composite cost of the frames that changed, for the bench.
     private let statsLock = NSLock()
     private var renderCount = 0
@@ -190,15 +191,16 @@ nonisolated final class StyledSubtitleRenderer: @unchecked Sendable {
         }
     }
 
-    func setOffset(milliseconds: Int64) {
+    func setTiming(offsetMilliseconds: Int64, scale: Double = 1) {
         queue.async { [self] in
-            offsetMilliseconds = milliseconds
+            self.offsetMilliseconds = offsetMilliseconds
+            self.scale = scale
         }
     }
 
     /// The script's time for a playback time. Queue-only.
     private func scriptTime(_ playbackMilliseconds: Int64) -> Int64 {
-        playbackMilliseconds - offsetMilliseconds
+        Int64((Double(playbackMilliseconds - offsetMilliseconds) / scale).rounded())
     }
 
     func stop() {
