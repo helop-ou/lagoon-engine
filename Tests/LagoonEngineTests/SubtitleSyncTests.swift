@@ -41,9 +41,8 @@ nonisolated struct SubtitleSyncDeciderTests {
         #expect(decider.timing(growing: Self.match(offset: -1.5), short: Self.match(offset: -3)) == nil)
     }
 
-    /// Fifteen minutes into a 25 fps file, neighbouring rate ratios put
-    /// cues a second apart. That is the growing window's to settle, not a
-    /// jump.
+    /// Fifteen minutes into a 25 fps file, neighbouring rate ratios put cues
+    /// a second apart: the growing window's to settle, not a jump.
     @Test func aShortWindowAtANeighbouringRateIsNoJump() {
         var decider = SubtitleSyncDecider(applied: SubtitleTiming(scale: 25 / 24, offset: 0.5))
         _ = decider.timing(growing: nil, short: Self.match(offset: -0.5, scale: 25 / 23.976))
@@ -63,8 +62,6 @@ nonisolated struct SubtitleSyncDeciderTests {
         #expect(decider.timing(growing: nil, short: Self.match(offset: 2.3 - 0.115)) == nil)
     }
 
-    /// A jump needs less certainty from the short window than a first sync
-    /// needs from the growing one.
     @Test func aJumpNeedsLessCertaintyThanAFirstSync() {
         let between = (SubtitleSyncDecider.jumpZScore + SubtitleSpeechMatch.minimumZScore) / 2
         var unsynced = SubtitleSyncDecider()
@@ -100,8 +97,8 @@ nonisolated struct SubtitleSyncSessionTests {
         #expect(run.hearing.overlaps == [SpeechDetector.listeningOverlap, SpeechDetector.watchingOverlap])
     }
 
-    /// Followed within minutes, and kept. Real titles show why the growing
-    /// window starts again from the jump: see `SubtitleSyncCorpusTests`.
+    /// Synthetic dialogue never pulls a jump back, so the growing window's
+    /// restart at a jump is pinned by `SubtitleSyncCorpusTests`.
     @Test func aJumpAtAnAdBreakIsFollowed() async {
         let run = Run(Dialogue(seed: 8), file: Self.jumping(Dialogue(seed: 8)))
         await run.play(through: 840)
@@ -117,8 +114,6 @@ nonisolated struct SubtitleSyncSessionTests {
         #expect(run.timings.isEmpty)
     }
 
-    /// The evidence starts again at a seek, either way: a seek back must
-    /// not wait to pass the last check before checking again.
     @Test func aSeekBackChecksAgainAtOnce() async {
         let run = Run(Dialogue(seed: 9), file: Self.jumping(Dialogue(seed: 9)))
         await run.play(through: 780)
@@ -251,7 +246,6 @@ struct SubtitleSyncEngineTests {
         #expect(engine.currentSubtitleText == nil)
     }
 
-    /// The viewer's nudge lands on top of the sync's timing.
     @Test func theViewersOffsetAddsToTheSyncsTiming() async throws {
         let engine = SampleBufferPlayerEngine()
         defer { engine.shutdown() }

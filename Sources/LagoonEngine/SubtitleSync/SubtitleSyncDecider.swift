@@ -1,11 +1,7 @@
 import Foundation
 
-/// Decides, check by check, when subtitles move. A window growing from the
-/// start of the evidence moves them once two confident checks in a row
-/// agree. A short window moves them again only when it stably disagrees,
-/// as a broadcast recording does after each ad break. It leads until the
-/// growing window, started again from the jump, is sure again: before the
-/// jump, that window would average it away.
+/// A growing window moves subtitles once two confident checks agree. A short
+/// one moves them again when it stably disagrees, as after an ad break.
 nonisolated struct SubtitleSyncDecider {
     struct Change: Equatable {
         var timing: SubtitleTiming
@@ -21,9 +17,8 @@ nonisolated struct SubtitleSyncDecider {
     /// Once in step, a smaller change at the same rate is noise: the watch
     /// hears more coarsely than the search did.
     static let refinementSeconds = 0.1
-    /// The short window may only move subtitles already in step, and only
-    /// by a jump two checks agree on, so a lower bar costs little. At the
-    /// growing window's bar it was too rarely sure to follow a jump.
+    /// Lower, as it only moves subtitles already in step, on two agreeing
+    /// checks. At the growing window's bar it rarely followed a jump.
     static let jumpZScore = 5.0
     /// Below this, a fit at the plain rate leaves the file as it is: it is
     /// within the matcher's error and too small to see.
@@ -32,6 +27,8 @@ nonisolated struct SubtitleSyncDecider {
     private(set) var applied: SubtitleTiming?
     private var previousGrowing: SubtitleSpeechMatch?
     private var previousShort: SubtitleSpeechMatch?
+    /// Until the growing window, restarted at the jump, is sure again: it
+    /// would average the jump away.
     private var followsShortWindow = false
 
     init(applied: SubtitleTiming? = nil) {

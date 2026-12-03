@@ -6,8 +6,8 @@ nonisolated struct SpokenSpan: Equatable, Sendable {
     var start: Double
     var end: Double
 
-    /// The cues that carry speech, in order, with overlapping ones joined.
-    /// Sound descriptions and music are dropped: nobody speaks under them.
+    /// The cues that carry speech, in order, overlaps joined. A cue that is
+    /// only sound descriptions or music notes is dropped.
     static func spans(in cues: [SubtitleCue]) -> [SpokenSpan] {
         let spoken = cues
             .filter { $0.end.isFinite && $0.end > $0.start && isSpoken($0.text ?? "") }

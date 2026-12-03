@@ -87,9 +87,8 @@ nonisolated struct SubtitleSpeechMatcherTests {
         #expect(!atTheEdge.isConfident)
     }
 
-    /// Late in a title, over a few minutes, a file in step and one stretched
-    /// 0.1 % and moved back fit almost equally well, and the plain fit has to
-    /// keep winning.
+    /// Late in a title, over a few minutes, a 0.1 % stretch moved back fits
+    /// almost as well as the plain fit, which must keep winning.
     @Test func aShortWindowKeepsTheFileUnstretched() {
         for seed: UInt64 in 20..<30 {
             let dialogue = Dialogue(seed: seed, onsetJitter: 0.1)

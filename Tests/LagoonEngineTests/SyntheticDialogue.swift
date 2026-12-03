@@ -1,11 +1,9 @@
 import Foundation
 @testable import LagoonEngine
 
-/// Twenty minutes of made-up dialogue: lines with pauses, the odd long
-/// stretch of music, and speech as a detector hears it, starting a little
-/// before each line and broken by short pauses, with stray speech-like
-/// sounds between lines. `onsetJitter` moves each line's speech by up to
-/// that much either way, as a real detector and real timing do.
+/// Twenty minutes of dialogue with speech as a detector hears it: a little
+/// before each line, broken by pauses, with stray sounds between lines.
+/// `onsetJitter` moves each line's speech by up to that much either way.
 nonisolated struct Dialogue: Sendable {
     var spans: [SpokenSpan] = []
     var speech = [UInt8](repeating: 0, count: 120_000)

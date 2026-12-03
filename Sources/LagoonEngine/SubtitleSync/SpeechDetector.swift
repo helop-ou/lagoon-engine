@@ -3,22 +3,16 @@ import Libavcodec
 import Libavutil
 import Libswresample
 
-/// Hears where one audio track holds speech. The demux queue hands it the
-/// track's packets and moves on. Decoding, mixing down to the dialogue
-/// channel and classifying run on the detector's own queue, from its own
-/// decoder: the playback decoder's output may be shaped, downmixed or absent
-/// when the track passes through compressed.
-///
-/// Speech is placed by the packets' timestamps, never by counting samples,
-/// so a track with holes in its audio stays in step.
+/// Decodes the track itself, on its own queue: playback's output may be
+/// shaped, downmixed or never decoded. Speech is placed by packet stamps,
+/// not by counting samples, so holes in the audio keep it in step.
 nonisolated final class SpeechDetector: @unchecked Sendable {
     static let sampleRate = Int64(SoundAnalysisSpeechClassifier.sampleRate)
-    /// Audio queued for the detector beyond this is dropped, so a burst of
-    /// reading after a seek costs no memory.
+    /// Queued audio beyond this is dropped, so a burst of reading after a
+    /// seek costs no memory.
     static let backlogLimitSeconds = 30.0
-    /// A timestamp further than this from where the last frame ended starts
-    /// the audio again there. Within it, jitter in the container's stamps is
-    /// ignored.
+    /// A stamp further than this from the last frame's end restarts the
+    /// audio there. A closer one is container jitter.
     static let discontinuitySamples: Int64 = 1_600
     static let chunkSamples = 4_096
     /// What a packet without a duration counts toward the backlog.
@@ -58,7 +52,7 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
     /// Media time, in samples at 16 kHz, of `chunk[0]`. Nil until the first
     /// stamped frame after a restart.
     private var chunkPosition: Int64?
-    /// Converted samples still to drop because they fall before media time 0.
+    /// Converted samples that fall before media time 0.
     private var leadingSamplesToDrop: Int64 = 0
 
     /// Nil when there is no decoder for the track.
@@ -124,8 +118,7 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
         queue.async { [weak self] in self?.drain() }
     }
 
-    /// For a seek or a stall: forgets what was heard and drops queued audio.
-    /// Audio heard next is placed afresh from its own stamps.
+    /// For a seek: forgets what was heard and drops queued audio.
     func restart() {
         lock.withLock {
             generation &+= 1
@@ -202,8 +195,8 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
         renewClassifier(overlap: overlap)
     }
 
-    /// A classifier left without one stays nil, and the audio queued for it
-    /// is decoded for nothing until the mailbox empties.
+    /// On failure `classifier` stays nil, and queued audio is decoded for
+    /// nothing until the mailbox empties.
     private func renewClassifier(overlap: Double) {
         classifier = nil
         classifierOverlap = overlap
@@ -337,9 +330,8 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
         return true
     }
 
-    /// The weight of each input channel in the mono signal: the centre of a
-    /// surround track, which carries the dialogue, or the mid of a stereo
-    /// one. A surround track's front pair carries almost none.
+    /// Each channel's weight in the mono mix: a surround track's centre, as
+    /// its front pair carries almost no dialogue, or a stereo track's mid.
     static func dialogueMix(for layout: UnsafePointer<AVChannelLayout>) -> [Double] {
         let count = Int(max(layout.pointee.nb_channels, 1))
         var named = AVChannelLayout()
