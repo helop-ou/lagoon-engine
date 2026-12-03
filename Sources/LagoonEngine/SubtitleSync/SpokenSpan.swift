@@ -26,10 +26,19 @@ nonisolated struct SpokenSpan: Equatable, Sendable {
     /// False for text that is only markup, bracketed descriptions, music
     /// notes and dialogue dashes.
     static func isSpoken(_ text: String) -> Bool {
-        let spoken = text
-            .replacingOccurrences(of: "<[^>]*>|\\{[^}]*\\}", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "\\[[^\\]]*\\]|\\([^)]*\\)", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "[♪♫#\\-\\s]", with: "", options: .regularExpression)
+        var spoken = text
+        for pattern in unspoken {
+            spoken = pattern.stringByReplacingMatches(
+                in: spoken, range: NSRange(spoken.startIndex..., in: spoken), withTemplate: ""
+            )
+        }
         return !spoken.isEmpty
     }
+
+    /// Compiled once: a long file has thousands of cues.
+    private static let unspoken = [
+        "<[^>]*>|\\{[^}]*\\}",
+        "\\[[^\\]]*\\]|\\([^)]*\\)",
+        "[♪♫#\\-\\s]",
+    ].map { try! NSRegularExpression(pattern: $0) }
 }
