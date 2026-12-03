@@ -32,10 +32,13 @@ nonisolated struct SubtitleSpeechMatch: Equatable, Sendable {
     var speechSeconds: Double
 
     /// Clear enough to act on. Agreement between checks is the caller's.
-    var isConfident: Bool {
+    var isConfident: Bool { isConfident(zScore: Self.minimumZScore) }
+
+    /// With another bar for the peak, for a check whose mistakes cost less.
+    func isConfident(zScore minimum: Double) -> Bool {
         speechSeconds >= Self.minimumSpeechSeconds
             && cueCount >= Self.minimumCueCount
-            && zScore >= Self.minimumZScore
+            && zScore >= minimum
             && abs(best.offset) < SubtitleSpeechMatcher.maximumOffset - Self.edgeMarginSeconds
     }
 
