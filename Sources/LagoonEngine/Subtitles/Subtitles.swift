@@ -179,10 +179,15 @@ nonisolated final class SubtitleStore: @unchecked Sendable {
     private var externalActiveIndices: [Int] = []
     private var externalLastSeconds: Double?
     private var offset: Double = 0
+    private var scale: Double = 1
 
-    /// Seconds, where positive shows every cue later.
-    func setOffset(_ seconds: Double) {
-        lock.withLock { offset = seconds }
+    /// A cue at file time `t` shows at `t × scale + offset` seconds, so a
+    /// positive offset shows every cue later.
+    func setTiming(offset: Double, scale: Double = 1) {
+        lock.withLock {
+            self.offset = offset
+            self.scale = scale
+        }
     }
 
     func add(_ cue: SubtitleCue) {
@@ -236,7 +241,7 @@ nonisolated final class SubtitleStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard position.isFinite else { return ([], []) }
-        let seconds = position - offset
+        let seconds = (position - offset) / scale
         var textCues: [SubtitleTextCue] = []
         var images: [SubtitleImage] = []
         switch source {
@@ -266,7 +271,7 @@ nonisolated final class SubtitleStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard position.isFinite else { return ([], []) }
-        let seconds = position - offset
+        let seconds = (position - offset) / scale
         var textCues: [SubtitleTextCue] = []
         var images: [SubtitleImage] = []
         for cue in cues where cue.start <= seconds && seconds < cue.end {
