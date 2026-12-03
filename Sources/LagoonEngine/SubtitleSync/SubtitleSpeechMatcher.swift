@@ -78,26 +78,37 @@ nonisolated enum SubtitleSpeechMatcher {
         let endFrame = min(startFrame + speech.count, Int(windowEnd * framesPerSecond))
         guard endFrame > firstFrame else { return nil }
         let levels = localLevel(speech)
-        func level(at frame: Int) -> Double { levels[frame - startFrame] }
 
         func spansReaching(_ scale: Double) -> Range<Int> {
             let low = spans.firstIndex { $0.end * scale + maximumOffset >= windowStart } ?? spans.count
             let high = (spans.lastIndex { $0.start * scale - maximumOffset <= windowEnd } ?? -1) + 1
             return low..<max(low, high)
         }
-        func score(_ scale: Double, _ offset: Double, _ reach: Range<Int>) -> (score: Double, frames: Int, count: Int) {
+        /// Spans already scaled to frames, so each offset tried only adds.
+        /// Called millions of times a check.
+        func score(
+            _ starts: UnsafeBufferPointer<Double>,
+            _ ends: UnsafeBufferPointer<Double>,
+            _ offset: Double,
+            _ level: UnsafeBufferPointer<Double>
+        ) -> (score: Double, frames: Int, count: Int) {
+            let shift = offset * framesPerSecond
             var inside = 0.0
             var frames = 0
             var count = 0
-            for span in spans[reach] {
-                let start = max(Int(((span.start * scale + offset) * framesPerSecond).rounded()), firstFrame)
-                let end = min(Int(((span.end * scale + offset) * framesPerSecond).rounded()), endFrame)
+            for index in 0..<starts.count {
+                let start = max(Int((starts[index] + shift).rounded()), firstFrame)
+                let end = min(Int((ends[index] + shift).rounded()), endFrame)
                 guard end > start else { continue }
-                inside += level(at: end) - level(at: start)
+                inside += level[end - startFrame] - level[start - startFrame]
                 frames += end - start
                 count += 1
             }
             return (inside / framesPerSecond, frames, count)
+        }
+        func inFrames(_ scale: Double) -> (starts: [Double], ends: [Double]) {
+            let reach = spans[spansReaching(scale)]
+            return (reach.map { $0.start * scale * framesPerSecond }, reach.map { $0.end * scale * framesPerSecond })
         }
 
         let coarseCount = Int((2 * maximumOffset / coarseStep).rounded())
@@ -105,25 +116,31 @@ nonisolated enum SubtitleSpeechMatcher {
         var everyScore: [Double] = []
         everyScore.reserveCapacity(candidateScales.count * (coarseCount + 1))
         var bestByScale: [Double: SubtitleSpeechFit] = [:]
-        for scale in candidateScales {
-            let reach = spansReaching(scale)
-            guard !reach.isEmpty else { continue }
-            var top = SubtitleSpeechFit(scale: scale, offset: 0, score: -.infinity)
-            for step in 0...coarseCount {
-                let offset = -maximumOffset + Double(step) * coarseStep
-                let fit = SubtitleSpeechFit(scale: scale, offset: offset, score: score(scale, offset, reach).score)
-                everyScore.append(fit.score)
-                if fit.score > top.score { top = fit }
-            }
-            var refined = top
-            for step in -fineReach...fineReach {
-                let offset = top.offset + Double(step) * fineStep
-                let fitScore = score(scale, offset, reach).score
-                if fitScore > refined.score {
-                    refined = SubtitleSpeechFit(scale: scale, offset: offset, score: fitScore)
+        levels.withUnsafeBufferPointer { level in
+            for scale in candidateScales {
+                let (starts, ends) = inFrames(scale)
+                guard !starts.isEmpty else { continue }
+                starts.withUnsafeBufferPointer { starts in
+                    ends.withUnsafeBufferPointer { ends in
+                        var top = SubtitleSpeechFit(scale: scale, offset: 0, score: -.infinity)
+                        for step in 0...coarseCount {
+                            let offset = -maximumOffset + Double(step) * coarseStep
+                            let fit = SubtitleSpeechFit(scale: scale, offset: offset, score: score(starts, ends, offset, level).score)
+                            everyScore.append(fit.score)
+                            if fit.score > top.score { top = fit }
+                        }
+                        var refined = top
+                        for step in -fineReach...fineReach {
+                            let offset = top.offset + Double(step) * fineStep
+                            let fitScore = score(starts, ends, offset, level).score
+                            if fitScore > refined.score {
+                                refined = SubtitleSpeechFit(scale: scale, offset: offset, score: fitScore)
+                            }
+                        }
+                        bestByScale[scale] = refined
+                    }
                 }
             }
-            bestByScale[scale] = refined
         }
         guard !everyScore.isEmpty else { return nil }
 
@@ -136,7 +153,12 @@ nonisolated enum SubtitleSpeechMatcher {
         let mean = everyScore.reduce(0, +) / Double(everyScore.count)
         let variance = everyScore.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(everyScore.count)
         let deviation = variance.squareRoot()
-        let fitted = score(best.scale, best.offset, spansReaching(best.scale))
+        let (bestStarts, bestEnds) = inFrames(best.scale)
+        let fitted = levels.withUnsafeBufferPointer { level in
+            bestStarts.withUnsafeBufferPointer { starts in
+                bestEnds.withUnsafeBufferPointer { ends in score(starts, ends, best.offset, level) }
+            }
+        }
         let heard = speech[(firstFrame - startFrame)..<(endFrame - startFrame)].reduce(0) { $0 + Int($1) }
         return SubtitleSpeechMatch(
             best: best,
