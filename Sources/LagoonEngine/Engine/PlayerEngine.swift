@@ -86,8 +86,10 @@ public protocol PlayerEngine: AnyObject, Observable {
     /// Seconds. Positive delays audio relative to video.
     var audioDelay: Double { get }
     /// Seconds. Positive shows subtitles later. Text, bitmap and styled
-    /// tracks all move.
+    /// tracks all move. Applied on top of `subtitleSync`'s timing.
     var subtitleOffset: Double { get }
+    /// What automatic subtitle sync is doing for the selected track.
+    var subtitleSync: SubtitleSyncState { get }
     var audioShaping: AudioShaping { get }
     /// What the byte cache is holding, for a scrub bar's buffered ranges.
     /// `.empty` for an engine that caches nothing, and for a local file.
@@ -117,6 +119,16 @@ public protocol PlayerEngine: AnyObject, Observable {
     func setAudioShaping(_ shaping: AudioShaping)
     /// Clamped to ±30 s. Takes effect at once, without a re-demux.
     func setSubtitleOffset(_ seconds: Double)
+    /// Lets a selected side-loaded track sync itself to the audio. Off until
+    /// a host turns it on. Listening costs CPU, so the engine listens only
+    /// while it can help.
+    func setAutomaticSubtitleSync(_ enabled: Bool)
+    /// Puts the selected track back on its own timing and stops syncing it
+    /// until a track is selected again.
+    func undoSubtitleSync()
+    /// A timing found earlier for side-loaded track `trackID`, applied as
+    /// soon as that track is selected and loaded, and still checked.
+    func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int)
     /// Audio-only playback while the app is in the background.
     func setVideoOutputSuspended(_ suspended: Bool)
     /// Picture in Picture shows only the display layer, so a host's overlay
@@ -150,6 +162,10 @@ public extension PlayerEngine {
     func setAudioShaping(_ shaping: AudioShaping) {}
     var subtitleOffset: Double { 0 }
     func setSubtitleOffset(_ seconds: Double) {}
+    var subtitleSync: SubtitleSyncState { .idle }
+    func setAutomaticSubtitleSync(_ enabled: Bool) {}
+    func undoSubtitleSync() {}
+    func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int) {}
     func setVideoOutputSuspended(_ suspended: Bool) {}
     func setPictureInPictureSubtitles(_ style: BurnedInSubtitleStyle?) {}
     func setHostInBackground(_ background: Bool) {}
