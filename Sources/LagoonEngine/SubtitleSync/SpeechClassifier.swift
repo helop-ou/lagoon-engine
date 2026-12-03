@@ -18,10 +18,12 @@ nonisolated protocol SpeechClassifier: AnyObject {
 }
 
 nonisolated enum SpeechClassifierFactory {
-    typealias Make = (_ report: @escaping @Sendable (SpeechWindow) -> Void) throws -> SpeechClassifier
+    /// `overlap` is the share of each window the next one repeats: higher
+    /// hears more finely and costs more.
+    typealias Make = (_ overlap: Double, _ report: @escaping @Sendable (SpeechWindow) -> Void) throws -> SpeechClassifier
 
-    static let soundAnalysis: Make = { report in
-        try SoundAnalysisSpeechClassifier(report: report)
+    static let soundAnalysis: Make = { overlap, report in
+        try SoundAnalysisSpeechClassifier(overlap: overlap, report: report)
     }
 }
 
@@ -29,7 +31,6 @@ nonisolated enum SpeechClassifierFactory {
 nonisolated final class SoundAnalysisSpeechClassifier: NSObject, SpeechClassifier, SNResultsObserving {
     static let sampleRate = 16_000.0
     static let windowSeconds = 1.0
-    static let overlap = 0.9
     /// A window is speech when any of these is at least this confident.
     static let threshold = 0.5
     static let speechLabels: Set<String> = [
@@ -40,9 +41,10 @@ nonisolated final class SoundAnalysisSpeechClassifier: NSObject, SpeechClassifie
     private let analyzer: SNAudioStreamAnalyzer
     private let request: SNClassifySoundRequest
     private let labels: Set<String>
+    private let overlap: Double
     private let report: @Sendable (SpeechWindow) -> Void
 
-    init(report: @escaping @Sendable (SpeechWindow) -> Void) throws {
+    init(overlap: Double, report: @escaping @Sendable (SpeechWindow) -> Void) throws {
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: Self.sampleRate,
@@ -55,8 +57,9 @@ nonisolated final class SoundAnalysisSpeechClassifier: NSObject, SpeechClassifie
         analyzer = SNAudioStreamAnalyzer(format: format)
         request = try SNClassifySoundRequest(classifierIdentifier: .version1)
         request.windowDuration = CMTime(seconds: Self.windowSeconds, preferredTimescale: 1_000)
-        request.overlapFactor = Self.overlap
+        request.overlapFactor = overlap
         labels = Self.speechLabels.intersection(request.knownClassifications)
+        self.overlap = overlap
         self.report = report
         super.init()
         guard !labels.isEmpty else { throw SpeechClassifierError.noSpeechLabels }
@@ -83,7 +86,7 @@ nonisolated final class SoundAnalysisSpeechClassifier: NSObject, SpeechClassifie
         let range = result.timeRange
         report(SpeechWindow(
             centreSeconds: range.start.seconds + range.duration.seconds / 2,
-            hopSeconds: range.duration.seconds * (1 - Self.overlap),
+            hopSeconds: range.duration.seconds * (1 - overlap),
             isSpeech: confidence >= Self.threshold
         ))
     }

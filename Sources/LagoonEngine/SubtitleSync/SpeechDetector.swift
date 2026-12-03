@@ -23,6 +23,10 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
     static let chunkSamples = 4_096
     /// What a packet without a duration counts toward the backlog.
     static let unstampedPacketSeconds = 0.02
+    /// Fine enough to find a fit within a few minutes.
+    static let listeningOverlap = 0.9
+    /// A fifth of the cost. Enough to keep checking a fit already found.
+    static let watchingOverlap = 0.5
 
     private let queue = DispatchQueue(label: "ee.helop.lagoon.speech", qos: .utility)
     private let timeBase: AVRational
@@ -35,6 +39,7 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
     private var draining = false
     private var accepting = true
     private var unavailable = false
+    private var overlap = SpeechDetector.listeningOverlap
     private var heard = SpeechTimeline()
 
     // Detector queue only.
@@ -45,6 +50,7 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
     private var resamplerInputRate: Int32 = 0
     private var resamplerInputLayout = AVChannelLayout()
     private var classifier: SpeechClassifier?
+    private var classifierOverlap: Double?
     private var activeGeneration: UInt64?
     private var converted: [Float] = []
     private var convertedCount = 0
@@ -129,6 +135,11 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
         }
     }
 
+    /// Takes effect from the next packet decoded.
+    func setOverlap(_ overlap: Double) {
+        lock.withLock { self.overlap = overlap }
+    }
+
     /// Stops taking audio and drops what is queued. Late classifier windows
     /// are ignored.
     func stop() {
@@ -162,20 +173,23 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
             }
             guard let batch else { return }
             for packet in batch {
-                let current: UInt64? = lock.withLock {
+                let current: (generation: UInt64, overlap: Double)? = lock.withLock {
                     queuedSeconds = max(queuedSeconds - packet.seconds, 0)
-                    return packet.generation == generation ? generation : nil
+                    return packet.generation == generation ? (generation, overlap) : nil
                 }
                 guard let current else { continue }
-                if activeGeneration != current {
-                    begin(generation: current)
+                if activeGeneration != current.generation {
+                    begin(generation: current.generation, overlap: current.overlap)
+                } else if classifierOverlap != current.overlap {
+                    analyzeChunk()
+                    renewClassifier(overlap: current.overlap)
                 }
                 decode(packet)
             }
         }
     }
 
-    private func begin(generation: UInt64) {
+    private func begin(generation: UInt64, overlap: Double) {
         avcodec_flush_buffers(codecContext)
         if resampler != nil {
             swr_free(&resampler)
@@ -185,16 +199,17 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
         chunkPosition = nil
         leadingSamplesToDrop = 0
         activeGeneration = generation
-        renewClassifier()
+        renewClassifier(overlap: overlap)
     }
 
     /// A classifier left without one stays nil, and the audio queued for it
     /// is decoded for nothing until the mailbox empties.
-    private func renewClassifier() {
+    private func renewClassifier(overlap: Double) {
         classifier = nil
+        classifierOverlap = overlap
         guard let generation = activeGeneration else { return }
         do {
-            classifier = try makeClassifier { [weak self] window in
+            classifier = try makeClassifier(overlap) { [weak self] window in
                 self?.record(window, generation: generation)
             }
         } catch {
@@ -235,7 +250,7 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
                 self.chunkPosition = start
                 // SoundAnalysis keeps the last window's audio across a jump in
                 // frame position and labels it with the new one.
-                renewClassifier()
+                renewClassifier(overlap: classifierOverlap ?? Self.listeningOverlap)
             } else if let start, continuation - start > Self.discontinuitySamples {
                 return
             }

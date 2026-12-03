@@ -6,7 +6,7 @@ import Testing
 @testable import LagoonEngine
 
 @Suite("Speech timeline")
-struct SpeechTimelineTests {
+nonisolated struct SpeechTimelineTests {
     @Test func aWindowVotesForItsCentralHop() {
         var timeline = SpeechTimeline()
         timeline.record(speech: true, centredAt: 10.5, hop: 0.25)
@@ -54,8 +54,10 @@ struct SpeechTimelineTests {
     }
 }
 
+/// Off the main actor, which the playback tests wait on: debug-build
+/// matching and synthesis hold a thread for seconds.
 @Suite("Speech detector")
-struct SpeechDetectorTests {
+nonisolated struct SpeechDetectorTests {
     @Test func speechIsPlacedByTheStampsNotBySampleCount() throws {
         let detector = try Self.detector(channels: 2)
         Self.hear(detector, channels: 2, from: 0, seconds: 2, loud: [0, 1])
@@ -112,6 +114,17 @@ struct SpeechDetectorTests {
         #expect(Self.speechFraction(timeline, from: 60.2, to: 61.8) == 1)
     }
 
+    @Test func aNewOverlapTakesEffectFromTheNextPacket() throws {
+        let made = OverlapLog()
+        let detector = try Self.detector(channels: 2, made: made)
+        Self.hear(detector, channels: 2, from: 0, seconds: 1, loud: [0, 1])
+        detector.flush()
+        detector.setOverlap(SpeechDetector.watchingOverlap)
+        Self.hear(detector, channels: 2, from: 1, seconds: 1, loud: [0, 1])
+        detector.flush()
+        #expect(made.all == [SpeechDetector.listeningOverlap, SpeechDetector.watchingOverlap])
+    }
+
     @Test func audioBeyondTheBacklogIsDropped() throws {
         let gate = OneShotGate()
         let detector = try Self.detector(channels: 2, gate: gate)
@@ -128,7 +141,7 @@ struct SpeechDetectorTests {
     @Test func theDemuxerFeedsTheSelectedTrackAndRestartsOnSeek() throws {
         let url = try #require(Bundle.module.url(forResource: "minute", withExtension: "mp4", subdirectory: "AAC"))
         let demuxer = FFmpegDemuxer()
-        demuxer.makeSpeechClassifier = { LoudnessClassifier(report: $0) }
+        demuxer.makeSpeechClassifier = { _, report in LoudnessClassifier(report: report) }
         try demuxer.open(url: url.path(percentEncoded: false), recommendedPixelBufferAttributes: CVPixelBufferAttributes())
         defer { demuxer.close() }
         let audio = try #require(demuxer.audioStreams.first)
@@ -158,7 +171,7 @@ struct SpeechDetectorTests {
     private static let timeBase = AVRational(num: 1, den: rate)
     private static let packetSamples = 1_024
 
-    private static func detector(channels: Int32, gate: OneShotGate? = nil) throws -> SpeechDetector {
+    private static func detector(channels: Int32, gate: OneShotGate? = nil, made: OverlapLog? = nil) throws -> SpeechDetector {
         var parameters: UnsafeMutablePointer<AVCodecParameters>? = avcodec_parameters_alloc()
         defer { avcodec_parameters_free(&parameters) }
         let current = try #require(parameters)
@@ -169,28 +182,32 @@ struct SpeechDetectorTests {
         return try #require(SpeechDetector(
             codecpar: current,
             timeBase: timeBase,
-            makeClassifier: { LoudnessClassifier(report: $0, gate: gate) }
+            makeClassifier: { overlap, report in
+                made?.append(overlap)
+                return LoudnessClassifier(report: report, gate: gate)
+            }
         ))
     }
 
     /// Interleaved float packets of 1,024 samples from `from` seconds, a
-    /// 300 Hz tone at half scale on the `loud` channels and silence elsewhere.
+    /// tone at half scale on the `loud` channels and silence elsewhere.
     private static func hear(_ detector: SpeechDetector, channels: Int32, from: Double, seconds: Double, loud: Set<Int>) {
         let count = Int(seconds * Double(rate)) / packetSamples
         let start = Int64((from * Double(rate)).rounded())
+        // One packet, reused: the classifier here only measures loudness.
+        var tone = [Float](repeating: 0, count: packetSamples * Int(channels))
+        for sample in 0..<packetSamples {
+            let value = Float(sin(2 * Double.pi * 300 * Double(sample) / Double(rate)) * 0.5)
+            for channel in loud where channel < Int(channels) {
+                tone[sample * Int(channels) + channel] = value
+            }
+        }
         for index in 0..<count {
             var packet: UnsafeMutablePointer<AVPacket>? = av_packet_alloc()
             defer { av_packet_free(&packet) }
             let current = packet!
-            av_new_packet(current, Int32(packetSamples * Int(channels) * MemoryLayout<Float>.size))
-            let samples = UnsafeMutableRawPointer(current.pointee.data!).assumingMemoryBound(to: Float.self)
-            for sample in 0..<packetSamples {
-                let time = Double(index * packetSamples + sample) / Double(rate)
-                let value = Float(sin(2 * Double.pi * 300 * time) * 0.5)
-                for channel in 0..<Int(channels) {
-                    samples[sample * Int(channels) + channel] = loud.contains(channel) ? value : 0
-                }
-            }
+            av_new_packet(current, Int32(tone.count * MemoryLayout<Float>.size))
+            tone.withUnsafeBytes { current.pointee.data!.update(from: $0.baseAddress!.assumingMemoryBound(to: UInt8.self), count: $0.count) }
             current.pointee.pts = start + Int64(index * packetSamples)
             current.pointee.dts = current.pointee.pts
             current.pointee.duration = Int64(packetSamples)
@@ -253,7 +270,7 @@ private nonisolated final class LoudnessClassifier: SpeechClassifier {
 struct SoundAnalysisSpeechClassifierTests {
     @Test func windowsLandAtTheFramePositionGiven() async throws {
         let windows = WindowLog()
-        let classifier = try SoundAnalysisSpeechClassifier { windows.append($0) }
+        let classifier = try SoundAnalysisSpeechClassifier(overlap: SpeechDetector.listeningOverlap) { windows.append($0) }
         let rate = SoundAnalysisSpeechClassifier.sampleRate
         let tone = Self.tone(seconds: 3)
         var position = Int64(20 * rate)
@@ -284,8 +301,8 @@ struct SoundAnalysisSpeechClassifierTests {
         let detector = try #require(SpeechDetector(
             codecpar: current,
             timeBase: AVRational(num: 1, den: 16_000),
-            makeClassifier: { report in
-                try SoundAnalysisSpeechClassifier { window in
+            makeClassifier: { overlap, report in
+                try SoundAnalysisSpeechClassifier(overlap: overlap) { window in
                     windows.append(window)
                     report(window)
                 }
@@ -340,6 +357,17 @@ private nonisolated final class OneShotGate: @unchecked Sendable {
 
     func signal() {
         semaphore.signal()
+    }
+}
+
+private nonisolated final class OverlapLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var overlaps: [Double] = []
+
+    var all: [Double] { lock.withLock { overlaps } }
+
+    func append(_ overlap: Double) {
+        lock.withLock { overlaps.append(overlap) }
     }
 }
 
