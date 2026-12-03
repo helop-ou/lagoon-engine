@@ -11,7 +11,7 @@ before trusting it.
 | [Queues and renderers](queues-and-renderers.md) | Demux threading, seeks and clock starts, HDR and Dolby Vision tagging, profile 7 conversion, stall recovery, audio starvation |
 | [Cache and teardown](cache-and-teardown.md) | The sparse range buffer, fill policy, hole punching, two-phase teardown and its lifecycle benchmarks |
 | [Transport](transport.md) | The URLSession transport, the HLS scheme patch, certificate trust, disc image limits |
-| [Codecs](codecs.md) | Per-codec behaviour, zero-copy packets, audio timing, deinterlacing, subtitle rendering and cue lifetime |
+| [Codecs](codecs.md) | Per-codec behaviour, zero-copy packets, audio timing, deinterlacing, subtitle rendering, cue lifetime and subtitle sync |
 | [Stream recovery](stream-recovery.md) | Containers that describe no bitstream, open-GOP seeks, reclaimed decode sessions, disc images, MPEG-TS quirks |
 | [System integration](system-integration.md) | Audio session and spatialization, rate policy, output suspension, display-match requests, HUD counters |
 | [Frame-loss bench](frame-loss-bench.md) | Decoded-frame memory ceilings, the P010 arithmetic, and the leak behind them |
