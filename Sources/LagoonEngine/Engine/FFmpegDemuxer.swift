@@ -190,6 +190,12 @@ nonisolated final class FFmpegDemuxer {
     /// Streams decoded here because a renderer would not take them
     /// compressed.
     private(set) var locallyDecodedAudio: Set<Int32> = []
+    /// Hears speech in the selected audio track. Nil while not listening, or
+    /// when the track has no decoder here.
+    private(set) var speechDetector: SpeechDetector?
+    private var listensForSpeech = false
+    /// Internal for tests.
+    var makeSpeechClassifier: SpeechClassifierFactory.Make = SpeechClassifierFactory.soundAnalysis
     // Removes Matroska's millisecond quantization from video PTS.
     private var videoTimeline: VideoFrameTimeline?
     // Rebuilds H.264 presentation order a container lost.
@@ -1256,11 +1262,37 @@ nonisolated final class FFmpegDemuxer {
     /// Demuxes only the chosen audio stream: libavformat discards the rest.
     func selectAudio(streamIndex: Int32?) {
         guard let ctx = formatContext else { return }
+        let previous = selectedAudioStreamIndex
         selectedAudioStreamIndex = streamIndex ?? -1
         for stream in audioStreams {
             ctx.pointee.streams[Int(stream.streamIndex)]?.pointee.discard =
                 stream.streamIndex == streamIndex ? AVDISCARD_DEFAULT : AVDISCARD_ALL
         }
+        // A reopen selects the same stream again, from a new context.
+        if selectedAudioStreamIndex != previous || (listensForSpeech && speechDetector == nil) {
+            rebuildSpeechDetector()
+        }
+    }
+
+    /// Starts or stops hearing speech in the selected audio track, from the
+    /// next packet read.
+    func setListensForSpeech(_ listens: Bool) {
+        guard listens != listensForSpeech else { return }
+        listensForSpeech = listens
+        rebuildSpeechDetector()
+    }
+
+    private func rebuildSpeechDetector() {
+        speechDetector?.stop()
+        speechDetector = nil
+        guard listensForSpeech, selectedAudioStreamIndex >= 0, let ctx = formatContext,
+              let stream = ctx.pointee.streams[Int(selectedAudioStreamIndex)],
+              let parameters = stream.pointee.codecpar else { return }
+        speechDetector = SpeechDetector(
+            codecpar: parameters,
+            timeBase: stream.pointee.time_base,
+            makeClassifier: makeSpeechClassifier
+        )
     }
 
     /// Discards video during background audio-only playback.
@@ -1528,6 +1560,7 @@ nonisolated final class FFmpegDemuxer {
         for decoder in audioDecoders.values {
             decoder.flush()
         }
+        speechDetector?.restart()
         for index in passthroughTimelines.keys {
             passthroughTimelines[index]?.reset()
         }
@@ -2082,6 +2115,9 @@ nonisolated final class FFmpegDemuxer {
             packet.pointee.dts = dts
         }
         let streamIndex = packet.pointee.stream_index
+        if streamIndex == selectedAudioStreamIndex {
+            speechDetector?.hear(packet)
+        }
 
         if streamIndex == videoStreamIndex {
             let timestamp = packet.pointee.pts != avNoPTS
@@ -2202,6 +2238,8 @@ nonisolated final class FFmpegDemuxer {
 
         // Free decoder C resources here, on the demux queue, rather than
         // whenever the engine is released.
+        speechDetector?.stop()
+        speechDetector = nil
         audioDecoders.removeAll(keepingCapacity: false)
         passthroughFormats.removeAll(keepingCapacity: false)
         subtitleDecoders.removeAll(keepingCapacity: false)
