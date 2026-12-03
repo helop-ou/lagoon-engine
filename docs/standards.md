@@ -20,6 +20,7 @@ Sources/
     Engine/                  Demux, decode, render, and the engine's own verdicts
     Transport/               Byte sources, network transport, cache, disc images
     Subtitles/               Parsing, decoding, and cue lifetime
+    SubtitleSync/            Hearing speech in the audio to time subtitles by
     Diagnostics/             Traces, counters, benchmarks, the sink protocol
   _LagoonFFmpeg/             Umbrella over the native libraries
   LagoonPixelOps/            SIMD pixel primitives, in C

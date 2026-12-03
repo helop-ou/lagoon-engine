@@ -39,6 +39,7 @@ PlayerEngine (protocol)
 | `Sources/LagoonEngine/Engine/` | Demux, decode, render |
 | `Transport/` | Byte sources, network transport, cache |
 | `Subtitles/` | Parsing, decoding, cue lifetime |
+| `SubtitleSync/` | Hearing speech in the audio to time subtitles by |
 | `Diagnostics/` | Traces, counters, benchmarks |
 
 A host's player UI talks to `PlayerEngine`, never to
