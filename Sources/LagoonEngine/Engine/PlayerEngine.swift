@@ -120,8 +120,7 @@ public protocol PlayerEngine: AnyObject, Observable {
     /// Clamped to ±30 s. Takes effect at once, without a re-demux.
     func setSubtitleOffset(_ seconds: Double)
     /// Lets a selected side-loaded track sync itself to the audio. Off until
-    /// a host turns it on. Listening costs CPU, so the engine listens only
-    /// while it can help.
+    /// a host turns it on. Listening costs CPU, so it happens only then.
     func setAutomaticSubtitleSync(_ enabled: Bool)
     /// Puts the selected track back on its own timing and stops syncing it
     /// until a track is selected again.

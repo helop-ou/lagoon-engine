@@ -8,12 +8,9 @@ nonisolated struct SubtitleSpeechFit: Equatable, Sendable {
     var score: Double
 }
 
-/// The best fit of a subtitle file to the speech heard over a window, and
-/// how far it stands out from every other fit tried.
 nonisolated struct SubtitleSpeechMatch: Equatable, Sendable {
-    /// Below these, a fit is not trusted. A theme song with a second of
-    /// speech, and fits pushed against the edge of the search, both looked
-    /// certain to looser gates.
+    /// Below these a fit is not trusted: a theme song with a second of
+    /// speech, and fits against the search's edge, fooled looser gates.
     static let minimumSpeechSeconds = 20.0
     static let minimumCueCount = 10
     static let minimumZScore = 6.5
@@ -47,10 +44,8 @@ nonisolated struct SubtitleSpeechMatch: Equatable, Sendable {
     var correctionOffset: Double { best.offset + Self.detectorLeadSeconds }
 }
 
-/// Finds the rate ratio and offset that put a subtitle file's spoken spans
-/// on the speech heard. A fit scores the speech inside the spans, taken less
-/// its mean over the second around it, so steady talk scores near zero and
-/// what counts is where talk starts and stops.
+/// A fit scores speech less its mean over the second around it, so steady
+/// talk scores nothing and what counts is where talk starts and stops.
 nonisolated enum SubtitleSpeechMatcher {
     /// Plain, and every pairing of 23.976, 24 and 25 frames a second: a file
     /// timed for one rate played at another drifts by the ratio.

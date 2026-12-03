@@ -2,12 +2,9 @@ import Foundation
 import Testing
 @testable import LagoonEngine
 
-/// Subtitle sync over real titles, against the targets it was built to: no
-/// wrong subtitles applied, in-step cues within 0.2 s at the 90th percentile
-/// and none over a second, and an ad-break jump followed within five minutes
-/// and kept. Opt-in: set `LAGOON_SUBTITLE_SYNC_CORPUS` to a folder with one
-/// folder per title holding `ref.srt`, `listening.vad` and `watching.vad`
-/// (recipe in docs/reference/codecs.md, "Subtitle sync").
+/// Opt-in: set `LAGOON_SUBTITLE_SYNC_CORPUS` to a folder of title folders,
+/// each holding `ref.srt`, `listening.vad` and `watching.vad` (recipe in
+/// docs/reference/codecs.md, "Subtitle sync").
 @Suite("Subtitle sync corpus")
 struct SubtitleSyncCorpusTests {
     @Test func theCorpusMeetsTheTargets() async throws {

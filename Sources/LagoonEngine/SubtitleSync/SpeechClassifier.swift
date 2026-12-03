@@ -2,17 +2,15 @@ import AVFoundation
 import Foundation
 import SoundAnalysis
 
-/// One classifier window: where its centre falls in media time, how far
-/// apart window centres are, and whether it heard speech.
+/// Media seconds. `hopSeconds` is the distance between window centres.
 nonisolated struct SpeechWindow: Equatable, Sendable {
     var centreSeconds: Double
     var hopSeconds: Double
     var isSpeech: Bool
 }
 
-/// Hears 16 kHz mono audio placed at a frame position, which is media time
-/// in samples, and reports each window it classifies. Called on one serial
-/// queue. Windows may be reported from another thread.
+/// Takes 16 kHz mono audio, `position` being media time in samples. Called
+/// on one serial queue. Windows may be reported from another thread.
 nonisolated protocol SpeechClassifier: AnyObject {
     func analyze(_ samples: UnsafeBufferPointer<Float>, atFramePosition position: Int64)
 }
@@ -27,11 +25,9 @@ nonisolated enum SpeechClassifierFactory {
     }
 }
 
-/// Apple's built-in sound classifier, reading its speech labels.
 nonisolated final class SoundAnalysisSpeechClassifier: NSObject, SpeechClassifier, SNResultsObserving {
     static let sampleRate = 16_000.0
     static let windowSeconds = 1.0
-    /// A window is speech when any of these is at least this confident.
     static let threshold = 0.5
     static let speechLabels: Set<String> = [
         "speech", "conversation", "narration_monologue", "whispering", "shout", "yell", "children_shouting",

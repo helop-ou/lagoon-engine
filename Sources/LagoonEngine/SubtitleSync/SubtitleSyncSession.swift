@@ -1,6 +1,5 @@
 import Foundation
 
-/// What a session reads: the speech heard so far, and how finely to listen.
 nonisolated protocol SpeechHearing: AnyObject, Sendable {
     var timeline: SpeechTimeline { get }
     func setOverlap(_ overlap: Double)
@@ -8,16 +7,11 @@ nonisolated protocol SpeechHearing: AnyObject, Sendable {
 
 extension SpeechDetector: SpeechHearing {}
 
-/// Automatic sync for one subtitle track. Every 30 s of audio heard, it
-/// matches the track against the speech over a growing window and a short
-/// one, and asks the decider whether the subtitles move. Once they have, the
-/// detector drops to its cheaper watch. Runs on its own queue. Timings reach
-/// the owner through `onTiming`, from that queue.
+/// Runs on its own queue, and calls `onTiming` there.
 nonisolated final class SubtitleSyncSession: @unchecked Sendable {
     static let checkSeconds = 30.0
     static let shortWindowSeconds = 180.0
-    /// What the spike measured. Ten minutes was noticeably less accurate,
-    /// and a longer window costs more per check.
+    /// Ten minutes was less accurate, and longer costs more per check.
     static let longestWindowSeconds = 1_200.0
     static let pollInterval = DispatchTimeInterval.seconds(5)
 
@@ -39,7 +33,6 @@ nonisolated final class SubtitleSyncSession: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var evidenceStartFrame: Int?
     private var checkedThrough = 0.0
-    /// Where the growing window starts after a jump.
     private var growingFrom = 0.0
 
     init(cues: [SubtitleCue], applied: SubtitleTiming?, onTiming: @escaping @Sendable (SubtitleTiming) -> Void) {

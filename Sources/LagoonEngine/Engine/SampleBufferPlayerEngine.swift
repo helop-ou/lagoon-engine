@@ -978,7 +978,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         restartSubtitleSync()
     }
 
-    /// Whether the demux loop is told to hear speech. Internal for tests.
+    /// Internal for tests.
     var listensForSpeech: Bool {
         shared.withLock { $0.listensForSpeech }
     }
@@ -999,9 +999,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
-    /// Starts sync for the selected track when it is side-loaded, sync is on
-    /// and the viewer has not undone it. Otherwise the detector stops, since
-    /// listening costs CPU.
+    /// Stops the detector whenever sync cannot help: listening costs CPU.
     private func restartSubtitleSync() {
         subtitleSyncSession?.stop()
         subtitleSyncSession = nil
@@ -1040,8 +1038,6 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         applySubtitleTiming()
     }
 
-    /// The viewer's offset on top of the sync's timing, for every kind of
-    /// subtitle.
     private func applySubtitleTiming() {
         let offset = subtitleOffset + subtitleSyncTiming.offset
         let scale = subtitleSyncTiming.scale
@@ -4707,8 +4703,7 @@ nonisolated private final class SharedState: @unchecked Sendable {
         /// The viewer's offset and the sync's together.
         var subtitleOffsetMilliseconds: Int64 = 0
         var subtitleScale: Double = 1
-        /// Hear speech in the selected audio track, for subtitle sync. The
-        /// demux loop applies it and hands the detector to the session.
+        /// Applied by the demux loop, which hands the detector to the session.
         var listensForSpeech = false
         var subtitleSyncSession: SubtitleSyncSession?
         /// A renderer is being started for the selection, so the plain cues

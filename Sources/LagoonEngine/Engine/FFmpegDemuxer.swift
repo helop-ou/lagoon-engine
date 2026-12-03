@@ -190,8 +190,7 @@ nonisolated final class FFmpegDemuxer {
     /// Streams decoded here because a renderer would not take them
     /// compressed.
     private(set) var locallyDecodedAudio: Set<Int32> = []
-    /// Hears speech in the selected audio track. Nil while not listening, or
-    /// when the track has no decoder here.
+    /// Nil while not listening, or when the track has no decoder here.
     private(set) var speechDetector: SpeechDetector?
     private var listensForSpeech = false
     /// Internal for tests.
@@ -1274,8 +1273,7 @@ nonisolated final class FFmpegDemuxer {
         }
     }
 
-    /// Starts or stops hearing speech in the selected audio track, from the
-    /// next packet read.
+    /// Takes effect from the next packet read.
     func setListensForSpeech(_ listens: Bool) {
         guard listens != listensForSpeech else { return }
         listensForSpeech = listens

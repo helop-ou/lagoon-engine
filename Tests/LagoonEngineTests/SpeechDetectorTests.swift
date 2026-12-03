@@ -136,8 +136,6 @@ nonisolated struct SpeechDetectorTests {
         #expect(end < SpeechDetector.backlogLimitSeconds + 2)
     }
 
-    /// Through the demuxer: the selected track reaches the detector, and a
-    /// seek starts it again where the seek landed.
     @Test func theDemuxerFeedsTheSelectedTrackAndRestartsOnSeek() throws {
         let url = try #require(Bundle.module.url(forResource: "minute", withExtension: "mp4", subdirectory: "AAC"))
         let demuxer = FFmpegDemuxer()
@@ -339,9 +337,8 @@ struct SoundAnalysisSpeechClassifierTests {
     }
 }
 
-/// Holds the first caller until opened, and no one after: the detector
-/// makes a new classifier after the gap its dropped backlog leaves, and that
-/// one must not wait for a second opening that never comes.
+/// Holds only the first caller: the classifier made after the dropped
+/// backlog's gap must not wait for a second opening that never comes.
 private nonisolated final class OneShotGate: @unchecked Sendable {
     private let semaphore = DispatchSemaphore(value: 0)
     private let lock = NSLock()
