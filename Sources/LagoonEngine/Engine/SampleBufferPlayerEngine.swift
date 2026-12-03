@@ -38,6 +38,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     private(set) public var audioDelay: Double = 0
     private(set) public var audioShaping = AudioShaping.off
     private(set) public var subtitleOffset: Double = 0
+    private(set) public var subtitleSync: SubtitleSyncState = .idle
     /// HUD line: the selected audio stream as the demuxer sees it (codec,
     /// channels, FFmpeg's Atmos/JOC verdict).
     public private(set) var audioDiagnostic: String?
@@ -410,6 +411,17 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     @ObservationIgnored private var externalSubtitles: [ExternalSubtitleTrack] = []
     @ObservationIgnored private var embeddedSubtitleCount = 0
+    @ObservationIgnored private var automaticSubtitleSync = false
+    @ObservationIgnored private var subtitleSyncSession: SubtitleSyncSession?
+    /// Bumped by every new session, so a late timing from an old one is
+    /// dropped.
+    @ObservationIgnored private var subtitleSyncGeneration = 0
+    @ObservationIgnored private var subtitleSyncTiming = SubtitleTiming.unchanged
+    /// The selected track's cues when it is side-loaded, for a sync turned on
+    /// after it loaded.
+    @ObservationIgnored private var selectedExternalCues: [SubtitleCue] = []
+    @ObservationIgnored private var subtitleSyncUndoneOrdinal: Int?
+    @ObservationIgnored private var pendingSubtitleSyncRestore: (ordinal: Int, timing: SubtitleTiming)?
     // Bumped on every subtitle selection change so a stale external
     // download can't overwrite a newer choice's cues.
     @ObservationIgnored private var externalLoadToken = 0
@@ -957,10 +969,87 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         let clamped = ((max(-30, min(30, seconds))) * 1000).rounded() / 1000
         guard clamped != subtitleOffset else { return }
         subtitleOffset = clamped
-        subtitleStore.setTiming(offset: clamped)
+        applySubtitleTiming()
+    }
+
+    public func setAutomaticSubtitleSync(_ enabled: Bool) {
+        guard enabled != automaticSubtitleSync else { return }
+        automaticSubtitleSync = enabled
+        restartSubtitleSync()
+    }
+
+    /// Whether the demux loop is told to hear speech. Internal for tests.
+    var listensForSpeech: Bool {
+        shared.withLock { $0.listensForSpeech }
+    }
+
+    public func undoSubtitleSync() {
+        let ordinal = shared.withLock { $0.selectedSubtitleOrdinal }
+        subtitleSyncUndoneOrdinal = ordinal
+        if pendingSubtitleSyncRestore?.ordinal == ordinal {
+            pendingSubtitleSyncRestore = nil
+        }
+        restartSubtitleSync()
+    }
+
+    public func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int) {
+        pendingSubtitleSyncRestore = (trackID, timing)
+        if shared.withLock({ $0.selectedSubtitleOrdinal }) == trackID, !selectedExternalCues.isEmpty {
+            restartSubtitleSync()
+        }
+    }
+
+    /// Starts sync for the selected track when it is side-loaded, sync is on
+    /// and the viewer has not undone it. Otherwise the detector stops, since
+    /// listening costs CPU.
+    private func restartSubtitleSync() {
+        subtitleSyncSession?.stop()
+        subtitleSyncSession = nil
+        subtitleSyncGeneration += 1
+        let ordinal = shared.withLock { $0.selectedSubtitleOrdinal }
+        var restored: SubtitleTiming?
+        if let pending = pendingSubtitleSyncRestore, pending.ordinal == ordinal, !selectedExternalCues.isEmpty {
+            restored = pending.timing
+            pendingSubtitleSyncRestore = nil
+        }
+        subtitleSyncTiming = restored ?? .unchanged
+        if automaticSubtitleSync, !shutdownRequested, ordinal != subtitleSyncUndoneOrdinal, !selectedExternalCues.isEmpty {
+            let generation = subtitleSyncGeneration
+            let session = SubtitleSyncSession(cues: selectedExternalCues, applied: restored) { [weak self] timing in
+                Task { @MainActor [weak self] in
+                    guard let self, self.subtitleSyncGeneration == generation else { return }
+                    self.subtitleSyncTiming = timing
+                    self.subtitleSync = .synced(timing)
+                    self.applySubtitleTiming()
+                }
+            }
+            subtitleSyncSession = session
+            shared.withLock {
+                $0.subtitleSyncSession = session
+                $0.listensForSpeech = true
+            }
+            session.start()
+            subtitleSync = restored.map { .synced($0) } ?? .listening
+        } else {
+            shared.withLock {
+                $0.subtitleSyncSession = nil
+                $0.listensForSpeech = false
+            }
+            subtitleSync = restored.map { .synced($0) } ?? .idle
+        }
+        applySubtitleTiming()
+    }
+
+    /// The viewer's offset on top of the sync's timing, for every kind of
+    /// subtitle.
+    private func applySubtitleTiming() {
+        let offset = subtitleOffset + subtitleSyncTiming.offset
+        let scale = subtitleSyncTiming.scale
+        subtitleStore.setTiming(offset: offset, scale: scale)
         shared.withLock {
-            $0.subtitleOffsetMilliseconds = Int64(clamped * 1000)
-            $0.styledSubtitleRenderer?.setTiming(offsetMilliseconds: $0.subtitleOffsetMilliseconds)
+            $0.subtitleOffsetMilliseconds = Int64((offset * 1000).rounded())
+            $0.subtitleScale = scale
+            $0.styledSubtitleRenderer?.setTiming(offsetMilliseconds: $0.subtitleOffsetMilliseconds, scale: scale)
         }
         refreshSubtitles(at: timePosition)
     }
@@ -1054,6 +1143,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             )
         }
         onTrackSelectionChanged?()
+        selectedExternalCues = ordinal > embeddedSubtitleCount && ordinal != Self.closedCaptionTrackID ? cues : []
+        subtitleSyncUndoneOrdinal = nil
+        restartSubtitleSync()
         // A bitmap stream's line on screen comes from the demuxer's packet
         // store when the demux loop applies the choice, with no seek.
         refreshSubtitles(at: timePosition)
@@ -1116,6 +1208,13 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         shutdownRequested = true
         layerAwaitingPrepare = nil
         cancelExternalSubtitleLoad()
+        subtitleSyncSession?.stop()
+        subtitleSyncSession = nil
+        subtitleSyncGeneration += 1
+        shared.withLock {
+            $0.subtitleSyncSession = nil
+            $0.listensForSpeech = false
+        }
         suspendBufferFillInternal()
         slowStartTask?.cancel()
         PlaybackLifecycleDiagnostics.engineShutdownStarted(lifecycleID)
@@ -2606,7 +2705,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             guard state.styledSubtitleGeneration == generation else { return false }
             state.styledSubtitlePending = false
             state.styledSubtitleRenderer = made
-            made?.setTiming(offsetMilliseconds: state.subtitleOffsetMilliseconds)
+            made?.setTiming(offsetMilliseconds: state.subtitleOffsetMilliseconds, scale: state.subtitleScale)
             // Under the lock, so they reach libass before any later chunk.
             for chunk in state.pendingStyledChunks { made?.add(chunk) }
             state.pendingStyledChunks.removeAll()
@@ -3149,6 +3248,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// switches land without a queue hop.
     nonisolated private struct DemuxLoopProgress {
         var appliedSubtitleStreamIndex: Int32 = -1
+        var appliedListensForSpeech = false
+        var attachedSpeechDetector: SpeechDetector?
+        var attachedSyncSession: SubtitleSyncSession?
         // Same for audio-only mode. The resume seek restores video.
         var appliedVideoOutputSuspended = false
         // Opening at zero needs no seek. Every later request, even to zero,
@@ -3185,7 +3287,23 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             }
             progress.appliedSubtitleStreamIndex = desiredSubtitle
         }
+        applySpeechListening(&progress)
         applyVideoSuspension(&progress)
+    }
+
+    /// The detector changes with the audio track and the session with the
+    /// subtitle track, so both are compared on every pass.
+    nonisolated private func applySpeechListening(_ progress: inout DemuxLoopProgress) {
+        let (listens, session) = shared.withLock { ($0.listensForSpeech, $0.subtitleSyncSession) }
+        if listens != progress.appliedListensForSpeech {
+            demuxer.setListensForSpeech(listens)
+            progress.appliedListensForSpeech = listens
+        }
+        let detector = demuxer.speechDetector
+        guard detector !== progress.attachedSpeechDetector || session !== progress.attachedSyncSession else { return }
+        session?.attach(detector)
+        progress.attachedSpeechDetector = detector
+        progress.attachedSyncSession = session
     }
 
     nonisolated private func applyVideoSuspension(_ progress: inout DemuxLoopProgress) {
@@ -4586,7 +4704,13 @@ nonisolated private final class SharedState: @unchecked Sendable {
         /// Bumped by every selection and by shutdown. A renderer started for
         /// an older one is dropped instead of installed.
         var styledSubtitleGeneration = 0
+        /// The viewer's offset and the sync's together.
         var subtitleOffsetMilliseconds: Int64 = 0
+        var subtitleScale: Double = 1
+        /// Hear speech in the selected audio track, for subtitle sync. The
+        /// demux loop applies it and hands the detector to the session.
+        var listensForSpeech = false
+        var subtitleSyncSession: SubtitleSyncSession?
         /// A renderer is being started for the selection, so the plain cues
         /// stay hidden meanwhile rather than flash up unstyled.
         var styledSubtitlePending = false
