@@ -866,12 +866,22 @@ speech and moves the file onto it. Everything runs on the device.
   under 0.1 s is ignored, and a fit at the plain rate within 0.15 s leaves
   the file as it is.
 - **Cost.** The engine listens only while a side-loaded track is selected,
-  sync is on and the viewer has not undone it. Until the first sync windows
-  overlap by 0.9, and after it by 0.5, which costs a fifth as much and is
-  coarse enough only to keep checking. On the tvOS simulator, optimised,
-  over 40 minutes of AC-3 5.1 (2026-12-03), as a share of one core: decoding
-  and mixing 0.15%, SoundAnalysis at 0.9 4.2 to 4.6%, at 0.5 0.96%. Natively
-  on a Mac SoundAnalysis at 0.9 took 1.6%.
+  sync is on and the viewer has not undone it, and stops for good after 15
+  minutes of audio with no fit, twice the slowest first sync measured. Until
+  the first sync windows overlap by 0.9, and after it by 0.5, coarse enough
+  only to keep checking. On an Apple TV 4K (3rd generation), Release, a TV
+  episode with AAC 5.1 (2026-12-04), as a share of one core over sync off:
+  decoding and mixing 1.5%, and with SoundAnalysis at 0.5 4.2% in all, at
+  0.75 5.9%, at 0.9 10.1%. The classifier costs about 1.2% plus 0.74% for
+  each window a second. The Frame-Loss Bench stayed level: 4, 4 and 5
+  frames of about 1,450 dropped with sync listening, 4, 3 and 3 without.
+  Simulator and Mac figures were a half to a sixth of these.
+- **Cheaper settings lost accuracy.** Replayed over the corpus below,
+  listening at 0.75 synced a minute later with 10% of cues over 0.2 s (5%
+  at 0.9), and watching at 0 put 16% over. Listening in bursts after the
+  first sync saved little: the rate needs about 10 minutes of continuous
+  evidence to settle, and ad-break jumps were then followed up to 10
+  minutes late.
 
 Measured on six titles (2026-12-03), each file moved 11 ways and played from
 the start and from 40% in, plus every title against another's subtitles:
