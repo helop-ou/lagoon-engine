@@ -23,6 +23,7 @@ nonisolated final class SubtitleSyncSession: @unchecked Sendable {
     private let cues: [SubtitleCue]
     private let onTiming: @Sendable (SubtitleTiming) -> Void
     private let onGiveUp: @Sendable () -> Void
+    private let record: @Sendable ([String: DiagnosticValue]) -> Void
 
     // Queue only.
     private var readSpans: [SpokenSpan]?
@@ -47,12 +48,36 @@ nonisolated final class SubtitleSyncSession: @unchecked Sendable {
         cues: [SubtitleCue],
         applied: SubtitleTiming?,
         onTiming: @escaping @Sendable (SubtitleTiming) -> Void,
-        onGiveUp: @escaping @Sendable () -> Void = {}
+        onGiveUp: @escaping @Sendable () -> Void = {},
+        record: @escaping @Sendable ([String: DiagnosticValue]) -> Void = { EngineDiagnostics.record(.subtitleSync, $0) }
     ) {
         self.cues = cues
         decider = SubtitleSyncDecider(applied: applied)
         self.onTiming = onTiming
         self.onGiveUp = onGiveUp
+        self.record = record
+    }
+
+    /// Numbers and one closed choice: nothing of the file or the title.
+    static func diagnostic(
+        outcome: String,
+        timing: SubtitleTiming? = nil,
+        evidence: SubtitleSpeechMatch? = nil,
+        heardSeconds: Double
+    ) -> [String: DiagnosticValue] {
+        var fields: [String: DiagnosticValue] = [
+            "outcome": .string(outcome),
+            "heardSeconds": .int(Int(heardSeconds)),
+        ]
+        if let timing {
+            fields["offsetMs"] = .int(Int((timing.offset * 1_000).rounded()))
+            fields["scale"] = .double(timing.scale)
+        }
+        if let evidence {
+            fields["zScore"] = .double((evidence.zScore * 10).rounded() / 10)
+            fields["speechSeconds"] = .int(Int(evidence.speechSeconds))
+        }
+        return fields
     }
 
     /// The detector hearing the selected audio track, or nil while there is
@@ -109,6 +134,7 @@ nonisolated final class SubtitleSyncSession: @unchecked Sendable {
             countedThrough = timeline.endSeconds
             if searchedSeconds >= Self.giveUpSeconds {
                 gaveUp = true
+                record(Self.diagnostic(outcome: "gaveUp", heardSeconds: searchedSeconds))
                 onGiveUp()
                 return
             }
@@ -137,6 +163,12 @@ nonisolated final class SubtitleSyncSession: @unchecked Sendable {
         if !wasApplied {
             detector.setOverlap(SpeechDetector.watchingOverlap)
         }
+        record(Self.diagnostic(
+            outcome: change.isJump ? "jumped" : wasApplied ? "moved" : "synced",
+            timing: change.timing,
+            evidence: decider.evidence,
+            heardSeconds: timeline.endSeconds - timeline.startSeconds
+        ))
         onTiming(change.timing)
     }
 }
