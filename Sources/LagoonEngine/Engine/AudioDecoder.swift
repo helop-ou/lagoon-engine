@@ -42,7 +42,12 @@ nonisolated final class AudioDecoder {
     /// every boundary, heard as clicking.
     private var continuationSeconds: Double?
 
-    init?(codecpar: UnsafeMutablePointer<AVCodecParameters>, timeBase: AVRational, shaping: AudioShaping = .off) {
+    init?(
+        codecpar: UnsafeMutablePointer<AVCodecParameters>,
+        timeBase: AVRational,
+        shaping: AudioShaping = .off,
+        loudness: LoudnessHistory? = nil
+    ) {
         guard let codec = avcodec_find_decoder(codecpar.pointee.codec_id),
               let context = avcodec_alloc_context3(codec) else {
             return nil
@@ -101,7 +106,13 @@ nonisolated final class AudioDecoder {
         outputLayout = layout
         self.shaping = shaping
         if shaping.isActive {
-            shaper = AudioShaper(shaping: shaping, sampleRate: rate, channels: Int(channelCount))
+            shaper = AudioShaper(
+                shaping: shaping,
+                sampleRate: rate,
+                channels: Int(channelCount),
+                channelWeights: LoudnessMeter.channelWeights(for: &layout),
+                loudnessHistory: loudness
+            )
         }
         pendingSamples = NSMutableData(
             capacity: 2048 * Int(channelCount) * MemoryLayout<Float32>.size

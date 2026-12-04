@@ -181,6 +181,9 @@ nonisolated final class FFmpegDemuxer {
     /// Applied to every audio decoder. While active, passthrough streams
     /// decode too. Survives `close`, so a reopen keeps it.
     private(set) var audioShaping = AudioShaping.off
+    /// By stream index, and kept through `close`: an engine plays one title,
+    /// so a reopen is the same programme.
+    private var loudnessHistories: [Int32: LoudnessHistory] = [:]
     /// Fault injection for the regression suite: AAC described with its bare
     /// AudioSpecificConfig, which makes a real renderer fail or jam.
     var describesAACWithBareConfig = false
@@ -1159,7 +1162,7 @@ nonisolated final class FFmpegDemuxer {
             )
         }
         if description == nil || audioShaping.isActive,
-           let decoder = AudioDecoder(codecpar: par, timeBase: stream.pointee.time_base, shaping: audioShaping) {
+           let decoder = makeAudioDecoder(par, stream: stream, index: Int32(index)) {
             description = decoder.formatDescription
             audioDecoders[Int32(index)] = decoder
         }
@@ -1252,10 +1255,28 @@ nonisolated final class FFmpegDemuxer {
             if passthroughFormats[index] != nil, !audioShaping.isActive, !locallyDecodedAudio.contains(index) || refused {
                 audioDecoders[index] = nil
                 passthroughTimelines[index]?.reset()
-            } else if let decoder = AudioDecoder(codecpar: par, timeBase: stream.pointee.time_base, shaping: audioShaping) {
+            } else if let decoder = makeAudioDecoder(par, stream: stream, index: index) {
                 audioDecoders[index] = decoder
             }
         }
+    }
+
+    private func makeAudioDecoder(
+        _ parameters: UnsafeMutablePointer<AVCodecParameters>,
+        stream: UnsafeMutablePointer<AVStream>,
+        index: Int32
+    ) -> AudioDecoder? {
+        var history: LoudnessHistory?
+        if audioShaping.loudnessTarget != nil {
+            history = loudnessHistories[index] ?? LoudnessHistory()
+            loudnessHistories[index] = history
+        }
+        return AudioDecoder(
+            codecpar: parameters,
+            timeBase: stream.pointee.time_base,
+            shaping: audioShaping,
+            loudness: history
+        )
     }
 
     /// Demuxes only the chosen audio stream: libavformat discards the rest.
