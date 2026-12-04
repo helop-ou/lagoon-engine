@@ -95,6 +95,21 @@ nonisolated struct SubtitleSyncSessionTests {
         #expect(first.map { abs($0.timing.offset + 3.2) < 0.03 && $0.timing.scale == 1 } == true)
         #expect((first?.second ?? 0) >= 60)
         #expect(run.hearing.overlaps == [SpeechDetector.listeningOverlap, SpeechDetector.watchingOverlap])
+
+        // What a host's diagnostics get: the outcome and numbers.
+        let record = run.records.first ?? [:]
+        #expect(record["outcome"] == .string("synced"))
+        #expect(record["scale"] == .double(1))
+        guard case .int(let offset)? = record["offsetMs"], case .double(let zScore)? = record["zScore"],
+              case .int(let speech)? = record["speechSeconds"], case .int(let heard)? = record["heardSeconds"] else {
+            Issue.record("a sync is recorded with its numbers: \(record)")
+            return
+        }
+        #expect(abs(offset + 3_200) < 30)
+        #expect(zScore >= SubtitleSpeechMatch.minimumZScore)
+        #expect(speech >= Int(SubtitleSpeechMatch.minimumSpeechSeconds))
+        #expect(abs(Double(heard) - (first?.second ?? 0)) <= 1)
+        #expect(Set(record.keys) == ["outcome", "offsetMs", "scale", "zScore", "speechSeconds", "heardSeconds"])
     }
 
     /// Synthetic dialogue never pulls a jump back, so the growing window's
@@ -106,6 +121,11 @@ nonisolated struct SubtitleSyncSessionTests {
         let followed = run.timings.firstIndex { abs($0.timing.offset + 3) < 0.05 }
         #expect(followed.map { run.timings[$0].second > 480 && run.timings[$0].second <= 480 + 300 } == true)
         #expect(followed.map { run.timings[$0...].allSatisfy { abs($0.timing.offset + 3) < 0.15 } } == true)
+        #expect(run.records.first?["outcome"] == .string("synced"))
+        #expect(run.records.contains { record in
+            guard record["outcome"] == .string("jumped"), case .int(let offset)? = record["offsetMs"] else { return false }
+            return abs(offset + 3_000) < 50
+        })
     }
 
     @Test func anotherTitlesTrackNeverMoves() async {
@@ -122,6 +142,7 @@ nonisolated struct SubtitleSyncSessionTests {
         await run.play(through: SubtitleSyncSession.giveUpSeconds)
         #expect(run.gaveUp)
         #expect(run.timings.isEmpty)
+        #expect(run.records == [["outcome": .string("gaveUp"), "heardSeconds": .int(Int(SubtitleSyncSession.giveUpSeconds))]])
     }
 
     @Test func aTrackInStepIsNeverGivenUpOn() async {
@@ -157,11 +178,13 @@ nonisolated struct SubtitleSyncSessionTests {
         private let lock = NSLock()
         private var log: [(second: Double, timing: SubtitleTiming)] = []
         private var gaveUpFlag = false
+        private var recorded: [[String: DiagnosticValue]] = []
         private var session: SubtitleSyncSession!
         private var heardThrough = 0.0
 
         var timings: [(second: Double, timing: SubtitleTiming)] { lock.withLock { log } }
         var gaveUp: Bool { lock.withLock { gaveUpFlag } }
+        var records: [[String: DiagnosticValue]] { lock.withLock { recorded } }
 
         init(_ dialogue: Dialogue, file: [SpokenSpan]) {
             self.dialogue = dialogue
@@ -173,6 +196,9 @@ nonisolated struct SubtitleSyncSessionTests {
                 },
                 onGiveUp: { [unowned self] in
                     lock.withLock { gaveUpFlag = true }
+                },
+                record: { [unowned self] fields in
+                    lock.withLock { recorded.append(fields) }
                 }
             )
             session.attach(hearing)
