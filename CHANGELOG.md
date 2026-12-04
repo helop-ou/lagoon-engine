@@ -8,6 +8,47 @@ or reach it from one it can.
 Write them for someone adopting or upgrading the package: one short bullet
 per change, grouped under Added, Changed, Removed and Fixed.
 
+## 2.2.0
+
+December 2026. Subtitle sync, and four fixes. The new API is added to
+`PlayerEngine` with defaults, so another conformer still builds. No change to
+the libraries. A host that checks the values of diagnostic fields has one new
+field to learn, under the last addition.
+
+### Added
+
+- A side-loaded subtitle track can sync itself to the audio.
+  `setAutomaticSubtitleSync(true)` turns it on, `subtitleSync` says whether
+  the engine is listening or what timing it applied, `undoSubtitleSync()` puts
+  the file back on its own timing, and `restoreSubtitleSync(_:trackID:)`
+  applies a timing found earlier. The engine hears speech in the selected
+  audio track with Apple's sound classifier, on its own queue and from its
+  own decoder, and moves the subtitles only when two checks agree on a clear
+  fit. A short window follows a broadcast recording's jump at an ad break. A
+  `SubtitleTiming` stretches as well as offsets, for text, bitmap and styled
+  subtitles alike, and the viewer's `subtitleOffset` lands on top. Listening
+  costs CPU, so the engine listens only while a side-loaded track is selected
+  and sync is on, and at a fifth of the cost once the subtitles are in step.
+  Measured on six titles, each file moved eleven ways: every one synced, in a
+  median of 3 minutes, with cues within 0.165 s at the 90th percentile, none
+  over a second, and no other title's subtitles ever applied. Checked in the
+  tvOS and iOS simulators on a sidecar that is 1.4 s early. Its CPU on an
+  Apple TV has not been measured yet.
+- A subtitle that fails to load reports the status a refused download was
+  answered with, in the new `playbackSubtitleLoadFailed` field `httpStatus`.
+  It is the number and nothing else.
+
+### Fixed
+
+- A damaged file can no longer crash playback through integer overflow. Eight
+  places that did arithmetic on stamps, durations and sizes read from the
+  stream now check it.
+- A picture larger than 8192 on a side is refused before software decoding,
+  rather than allocated.
+- A bitmap subtitle larger than 4096 on a side is dropped, rather than drawn
+  into a plane it cannot fit.
+- The package builds without Swift concurrency warnings.
+
 ## 2.1.2
 
 November 2026. Five fixes. No API change and no change to the libraries.
