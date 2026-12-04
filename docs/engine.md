@@ -200,10 +200,13 @@ timing it applied.
   on a clear fit with enough speech behind it.
 - **A timing scales as well as offsets.** A cue at file time `t` plays at
   `t × scale + offset`, for text, bitmap and styled subtitles alike, and the
-  viewer's `subtitleOffset` lands on top. `undoSubtitleSync()` puts the file
-  back on its own timing until a track is selected again.
-  `restoreSubtitleSync(_:trackID:)` applies a timing found earlier, which is
-  still checked.
+  viewer's `subtitleOffset` lands on top.
+- **Each track keeps its own result.** Switching back to a side-loaded track
+  brings back its timing, and `undoSubtitleSync()` keeps the selected track
+  on its own timing for as long as the engine runs.
+  `restoreSubtitleSync(_:trackID:)` and `undoSubtitleSync(trackID:)` carry
+  a timing or an undo over from an earlier engine. A restored timing applies
+  only while sync is on, and is still checked.
 
 The mechanism and its measurements are in [subtitle
 sync](reference/codecs.md#subtitle-sync).
