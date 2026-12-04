@@ -19,7 +19,8 @@ nonisolated final class SpeechDetector: @unchecked Sendable {
     static let unstampedPacketSeconds = 0.02
     /// Fine enough to find a fit within a few minutes.
     static let listeningOverlap = 0.9
-    /// A fifth of the cost. Enough to keep checking a fit already found.
+    /// About 40 % of the cost on an Apple TV, decoding included. Enough to
+    /// keep checking a fit already found.
     static let watchingOverlap = 0.5
 
     private let queue = DispatchQueue(label: "ee.helop.lagoon.speech", qos: .utility)

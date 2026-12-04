@@ -424,6 +424,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// back to a track brings back its timing, or keeps it undone.
     @ObservationIgnored private var subtitleSyncTimings: [Int: SubtitleTiming] = [:]
     @ObservationIgnored private var subtitleSyncUndone: Set<Int> = []
+    /// Tracks no fit was found for. The same audio would not find one later.
+    @ObservationIgnored private var subtitleSyncGaveUp: Set<Int> = []
     // Bumped on every subtitle selection change so a stale external
     // download can't overwrite a newer choice's cues.
     @ObservationIgnored private var externalLoadToken = 0
@@ -999,6 +1001,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     public func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int) {
         subtitleSyncUndone.remove(trackID)
+        subtitleSyncGaveUp.remove(trackID)
         subtitleSyncTimings[trackID] = timing
         if shared.withLock({ $0.selectedSubtitleOrdinal }) == trackID {
             restartSubtitleSync()
@@ -1014,6 +1017,13 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         applySubtitleTiming()
     }
 
+    /// A session that found no fit for track `ordinal`. Internal for tests.
+    func takeSubtitleSyncGiveUp(ordinal: Int, generation: Int) {
+        guard subtitleSyncGeneration == generation else { return }
+        subtitleSyncGaveUp.insert(ordinal)
+        restartSubtitleSync()
+    }
+
     /// Stops the detector whenever sync cannot help: listening costs CPU.
     private func restartSubtitleSync() {
         subtitleSyncSession?.stop()
@@ -1021,16 +1031,25 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         subtitleSyncGeneration += 1
         let ordinal = shared.withLock { $0.selectedSubtitleOrdinal }
         let syncs = automaticSubtitleSync && !shutdownRequested && !selectedExternalCues.isEmpty
-            && !subtitleSyncUndone.contains(ordinal)
+            && !subtitleSyncUndone.contains(ordinal) && !subtitleSyncGaveUp.contains(ordinal)
         let restored = syncs ? subtitleSyncTimings[ordinal] : nil
         subtitleSyncTiming = restored ?? .unchanged
         if syncs {
             let generation = subtitleSyncGeneration
-            let session = SubtitleSyncSession(cues: selectedExternalCues, applied: restored) { [weak self] timing in
-                Task { @MainActor [weak self] in
-                    self?.takeSubtitleSyncTiming(timing, ordinal: ordinal, generation: generation)
+            let session = SubtitleSyncSession(
+                cues: selectedExternalCues,
+                applied: restored,
+                onTiming: { [weak self] timing in
+                    Task { @MainActor [weak self] in
+                        self?.takeSubtitleSyncTiming(timing, ordinal: ordinal, generation: generation)
+                    }
+                },
+                onGiveUp: { [weak self] in
+                    Task { @MainActor [weak self] in
+                        self?.takeSubtitleSyncGiveUp(ordinal: ordinal, generation: generation)
+                    }
                 }
-            }
+            )
             subtitleSyncSession = session
             shared.withLock {
                 $0.subtitleSyncSession = session

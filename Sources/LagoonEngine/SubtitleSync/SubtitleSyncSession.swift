@@ -7,17 +7,22 @@ nonisolated protocol SpeechHearing: AnyObject, Sendable {
 
 extension SpeechDetector: SpeechHearing {}
 
-/// Runs on its own queue, and calls `onTiming` there.
+/// Runs on its own queue, and calls `onTiming` and `onGiveUp` there.
 nonisolated final class SubtitleSyncSession: @unchecked Sendable {
     static let checkSeconds = 30.0
     static let shortWindowSeconds = 180.0
     /// Ten minutes was less accurate, and longer costs more per check.
     static let longestWindowSeconds = 1_200.0
     static let pollInterval = DispatchTimeInterval.seconds(5)
+    /// Of audio heard without a first fit. Twice the slowest first sync
+    /// measured on a file that fits, 450 s, so a file for another cut or
+    /// another title stops costing CPU.
+    static let giveUpSeconds = 900.0
 
     private let queue = DispatchQueue(label: "ee.helop.lagoon.subtitlesync", qos: .utility)
     private let cues: [SubtitleCue]
     private let onTiming: @Sendable (SubtitleTiming) -> Void
+    private let onGiveUp: @Sendable () -> Void
 
     // Queue only.
     private var readSpans: [SpokenSpan]?
@@ -34,11 +39,20 @@ nonisolated final class SubtitleSyncSession: @unchecked Sendable {
     private var evidenceStartFrame: Int?
     private var checkedThrough = 0.0
     private var growingFrom = 0.0
+    private var searchedSeconds = 0.0
+    private var countedThrough = 0.0
+    private var gaveUp = false
 
-    init(cues: [SubtitleCue], applied: SubtitleTiming?, onTiming: @escaping @Sendable (SubtitleTiming) -> Void) {
+    init(
+        cues: [SubtitleCue],
+        applied: SubtitleTiming?,
+        onTiming: @escaping @Sendable (SubtitleTiming) -> Void,
+        onGiveUp: @escaping @Sendable () -> Void = {}
+    ) {
         self.cues = cues
         decider = SubtitleSyncDecider(applied: applied)
         self.onTiming = onTiming
+        self.onGiveUp = onGiveUp
     }
 
     /// The detector hearing the selected audio track, or nil while there is
@@ -79,7 +93,7 @@ nonisolated final class SubtitleSyncSession: @unchecked Sendable {
     }
 
     private func checkIfDue() {
-        guard let detector else { return }
+        guard let detector, !gaveUp else { return }
         let timeline = detector.timeline
         guard !timeline.isEmpty else { return }
         if timeline.startFrame != evidenceStartFrame {
@@ -88,6 +102,16 @@ nonisolated final class SubtitleSyncSession: @unchecked Sendable {
             evidenceStartFrame = timeline.startFrame
             checkedThrough = timeline.startSeconds
             growingFrom = timeline.startSeconds
+            countedThrough = timeline.startSeconds
+        }
+        if decider.applied == nil {
+            searchedSeconds += max(timeline.endSeconds - countedThrough, 0)
+            countedThrough = timeline.endSeconds
+            if searchedSeconds >= Self.giveUpSeconds {
+                gaveUp = true
+                onGiveUp()
+                return
+            }
         }
         guard timeline.endSeconds - checkedThrough >= Self.checkSeconds else { return }
         checkedThrough = timeline.endSeconds
