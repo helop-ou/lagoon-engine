@@ -190,9 +190,10 @@ minutes, and `subtitleSync` says whether the engine is listening or what
 timing it applied.
 
 - **It listens only while it can help.** Only while a side-loaded track is
-  selected, sync is on and the viewer has not undone it. Otherwise the speech
-  detector does not exist and costs nothing. Until the first sync it listens
-  finely, and after it at a fifth of the cost.
+  selected, sync is on, the viewer has not undone it and 15 minutes of audio
+  have not passed without a fit. Otherwise the speech detector does not exist
+  and costs nothing. Until the first sync it listens finely, about 10% of
+  one Apple TV core, and after it about 4%.
 - **It never touches playback.** The detector decodes its own copy of the
   selected audio track on its own queue, and drops what it cannot keep up
   with rather than hold the demux loop.
