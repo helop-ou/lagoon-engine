@@ -8,6 +8,44 @@ or reach it from one it can.
 Write them for someone adopting or upgrading the package: one short bullet
 per change, grouped under Added, Changed, Removed and Fixed.
 
+## 2.4.0
+
+December 2026. Two sound options, subtitle sync on request and in
+diagnostics, and dav1d 1.5.5. The new API has defaults: `AudioShaping`'s
+initialiser gains two defaulted parameters and `PlayerEngine` gains members
+another conformer need not write. One library changes, dav1d. A diagnostic
+sink receives one more event.
+
+### Added
+
+- `AudioShaping.keepsLFE` mixes the LFE into the front channels, 3 dB down on
+  each side, when a channel limit leaves the output without one. A downmix
+  drops it otherwise. Alone it decodes nothing.
+- `AudioShaping.loudnessTarget` lifts a title that measures quieter than a
+  level in LUFS towards it, by 12 dB at most and starting ten seconds in, and
+  leaves a louder one alone. It measures integrated loudness as ITU-R BS.1770
+  does: on the same samples it read -33.02 to ffmpeg's -33.0. Ten minutes of
+  a film at -33 were lifted about 11 dB, settling near 9, and a sitcom at -20
+  was untouched.
+- `requestSubtitleSync()` syncs one side-loaded track whatever
+  `setAutomaticSubtitleSync` says, and again after an undo or a give-up.
+  `requestSubtitleSync(trackID:)` carries a request over from an earlier
+  engine.
+- `subtitleSyncGaveUp` says when 15 minutes of audio found no fit for the
+  selected track.
+- A `subtitleSync` diagnostic event records each timing applied and each
+  give-up: the outcome, the offset and scale, the fit's score and speech, and
+  the audio heard. Numbers and one closed choice, nothing of the file.
+
+### Changed
+
+- dav1d moves from 1.5.4 to 1.5.5. The pictures are identical. On an M4 Max,
+  1080p 8-bit AV1 takes 4 to 8% less CPU, 1080p 10-bit about 1% less, and 4K
+  10-bit the same. On an Apple TV 4K a 4K HDR10+ AV1 episode plays the same
+  on both: 0 to 2 frames dropped of about 1450 in each of three runs.
+- A restored subtitle sync timing applies to a track that was requested, as
+  well as while automatic sync is on.
+
 ## 2.3.0
 
 December 2026. Subtitle sync costs less and makes way for playback. The new
