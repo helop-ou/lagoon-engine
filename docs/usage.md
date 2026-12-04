@@ -238,6 +238,7 @@ a standard one, and interlaced video asks for its field rate: 50 for 50i.
 
 ```swift
 engine.setAudioShaping(AudioShaping(nightMode: true, dialogueBoost: true, channelLimit: .stereo))
+engine.setAudioShaping(AudioShaping(loudnessTarget: -24))
 engine.setAudioShaping(.off)
 ```
 
@@ -247,6 +248,11 @@ engine.setAudioShaping(.off)
 - `keepsLFE` mixes the LFE into the front channels when the limit leaves
   the output without one, for a subwoofer behind a stereo link. A downmix
   drops it otherwise. Alone it does nothing and decodes nothing.
+- `loudnessTarget` is a level in LUFS, from -36 to -12. A title that
+  measures quieter is lifted towards it, by 12 dB at most, starting ten
+  seconds in. A louder one is left alone. Television is mixed near -24 and
+  a film can measure ten decibels under that, so -24 brings a quiet film up
+  to a programme's level.
 - While any of it is on, every audio track is decoded to PCM in the engine.
   AC-3, E-AC-3 and AAC stop passing through compressed, and Dolby Atmos is
   lost. Say so where you offer the setting.
