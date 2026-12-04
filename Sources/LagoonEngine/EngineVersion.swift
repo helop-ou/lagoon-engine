@@ -6,7 +6,7 @@ import Libavformat
 /// must move with the release tag.
 public nonisolated enum EngineVersion {
     /// This package's own version, as its tag spells it.
-    public static let current = "2.2.0"
+    public static let current = "2.3.0"
 
     /// The linked libavformat, as `lavf<major>.<minor>.<micro>`. The same
     /// engine version can be built against a different FFmpeg, so reports name
