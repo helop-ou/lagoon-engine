@@ -105,9 +105,15 @@ warning: meson assembles the `.S` files with the C compiler, and without
 `-target` the objects carry no platform load command. The script passes
 `-target arm64-apple-tvos26.0`, which fixes the warning and keeps the SIMD.
 
-- **Version.** dav1d 1.5.4. To bump: `scripts/build-dav1d.sh --version <tag>`,
+- **Version.** dav1d 1.5.5. To bump: `scripts/build-dav1d.sh --version <tag>`,
   rebuild, then check the API version, exported symbols and headers.
-  libavcodec is compiled against a particular dav1d and is not rebuilt with it.
+  libavcodec is compiled against a particular dav1d and is not rebuilt with
+  it, so the FFmpeg `BUILD.json` files still name 1.5.4, whose headers and
+  API version (7.0.0) 1.5.5 shares.
+- **1.5.5 against 1.5.4.** Both CLIs on an M4 Max, on four clips encoded
+  from real footage, five runs each: the pictures are identical, 1080p 8-bit
+  takes 4 to 8% less CPU, 1080p 10-bit about 1% less, and 4K 10-bit the
+  same. Not timed on an Apple TV.
 - **No second assembly win.** The archive exports 573 NEON routines, 247 of
   them high-bit-depth. The DotProd and I8MM motion-compensation variants are
   8-bit only, and FFmpeg's wrapper already avoids copying packets and
