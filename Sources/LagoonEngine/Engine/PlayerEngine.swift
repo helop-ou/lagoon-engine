@@ -90,6 +90,11 @@ public protocol PlayerEngine: AnyObject, Observable {
     var subtitleOffset: Double { get }
     /// What automatic subtitle sync is doing for the selected track.
     var subtitleSync: SubtitleSyncState { get }
+    /// Sync stopped listening because playback is under strain: video
+    /// decoded in software, the device running hot, or frames dropping. A
+    /// timing already found stays. It listens again once playback has run
+    /// smoothly for a couple of minutes, longer each time.
+    var subtitleSyncPaused: Bool { get }
     var audioShaping: AudioShaping { get }
     /// What the byte cache is holding, for a scrub bar's buffered ranges.
     /// `.empty` for an engine that caches nothing, and for a local file.
@@ -165,6 +170,7 @@ public extension PlayerEngine {
     var subtitleOffset: Double { 0 }
     func setSubtitleOffset(_ seconds: Double) {}
     var subtitleSync: SubtitleSyncState { .idle }
+    var subtitleSyncPaused: Bool { false }
     func setAutomaticSubtitleSync(_ enabled: Bool) {}
     func undoSubtitleSync() {}
     func undoSubtitleSync(trackID: Int) {}

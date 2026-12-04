@@ -39,6 +39,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     private(set) public var audioShaping = AudioShaping.off
     private(set) public var subtitleOffset: Double = 0
     private(set) public var subtitleSync: SubtitleSyncState = .idle
+    private(set) public var subtitleSyncPaused = false
     /// HUD line: the selected audio stream as the demuxer sees it (codec,
     /// channels, FFmpeg's Atmos/JOC verdict).
     public private(set) var audioDiagnostic: String?
@@ -426,6 +427,11 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     @ObservationIgnored private var subtitleSyncUndone: Set<Int> = []
     /// Tracks no fit was found for. The same audio would not find one later.
     @ObservationIgnored private var subtitleSyncGaveUp: Set<Int> = []
+    @ObservationIgnored private var subtitleSyncStrain = SubtitleSyncStrainWatch()
+    /// Time observer ticks since strain was last sampled. Starts due, so a
+    /// title decoded in software pauses sync at once.
+    @ObservationIgnored private var subtitleSyncStrainTicks = SampleBufferPlayerEngine.subtitleSyncStrainTickInterval
+    private static let subtitleSyncStrainTickInterval = 50
     // Bumped on every subtitle selection change so a stale external
     // download can't overwrite a newer choice's cues.
     @ObservationIgnored private var externalLoadToken = 0
@@ -1024,17 +1030,48 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         restartSubtitleSync()
     }
 
+    /// A strain sample. Internal for tests.
+    func noteSubtitleSyncStrain(_ sample: SubtitleSyncStrainWatch.Sample) {
+        let paused = subtitleSyncStrain.note(sample)
+        guard paused != subtitleSyncPaused else { return }
+        subtitleSyncPaused = paused
+        restartSubtitleSync()
+    }
+
+    /// Every 5 s while sync listens or is paused: listening is the one cost
+    /// playback can shed.
+    private func watchSubtitleSyncStrain() {
+        guard subtitleSyncSession != nil || subtitleSyncPaused else { return }
+        subtitleSyncStrainTicks += 1
+        guard subtitleSyncStrainTicks >= Self.subtitleSyncStrainTickInterval else { return }
+        subtitleSyncStrainTicks = 0
+        // The answer lands for the next sample.
+        refreshVideoPerformanceMetrics()
+        noteSubtitleSyncStrain(SubtitleSyncStrainWatch.Sample(
+            seconds: ProcessInfo.processInfo.systemUptime,
+            droppedFrames: videoPerformance?.droppedFrames ?? 0,
+            totalFrames: videoPerformance?.totalFrames ?? 0,
+            softwareDecoding: softwareDecodeStage != nil,
+            thermalState: ProcessInfo.processInfo.thermalState
+        ))
+    }
+
     /// Stops the detector whenever sync cannot help: listening costs CPU.
     private func restartSubtitleSync() {
         subtitleSyncSession?.stop()
         subtitleSyncSession = nil
         subtitleSyncGeneration += 1
         let ordinal = shared.withLock { $0.selectedSubtitleOrdinal }
-        let syncs = automaticSubtitleSync && !shutdownRequested && !selectedExternalCues.isEmpty
+        let eligible = automaticSubtitleSync && !shutdownRequested && !selectedExternalCues.isEmpty
             && !subtitleSyncUndone.contains(ordinal) && !subtitleSyncGaveUp.contains(ordinal)
-        let restored = syncs ? subtitleSyncTimings[ordinal] : nil
+        if !eligible, subtitleSyncPaused {
+            subtitleSyncPaused = false
+            subtitleSyncStrain = SubtitleSyncStrainWatch()
+        }
+        // A pause keeps the timing found, and only stops listening.
+        let restored = eligible ? subtitleSyncTimings[ordinal] : nil
         subtitleSyncTiming = restored ?? .unchanged
-        if syncs {
+        if eligible, !subtitleSyncPaused {
             let generation = subtitleSyncGeneration
             let session = SubtitleSyncSession(
                 cues: selectedExternalCues,
@@ -1062,7 +1099,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                 $0.subtitleSyncSession = nil
                 $0.listensForSpeech = false
             }
-            subtitleSync = .idle
+            subtitleSync = restored.map { .synced($0) } ?? .idle
         }
         applySubtitleTiming()
     }
@@ -2319,6 +2356,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             clearPendingStallConfirmation()
         }
         watchForJammedAudioRenderer(at: seconds)
+        watchSubtitleSyncStrain()
         // Bench sampling rides this observer at ~1 Hz.
         if bench != nil {
             benchTickCount += 1

@@ -242,8 +242,114 @@ nonisolated final class FakeHearing: SpeechHearing, @unchecked Sendable {
     }
 }
 
+@Suite("Subtitle sync strain")
+struct SubtitleSyncStrainTests {
+    @Test func softwareDecodingOrHeatPausesAtOnce() {
+        var software = SubtitleSyncStrainWatch()
+        let decodingInSoftware = software.note(Self.sample(at: 0, frames: 0, software: true))
+        var hot = SubtitleSyncStrainWatch()
+        let warm = hot.note(Self.sample(at: 0, frames: 0, thermal: .fair))
+        let serious = hot.note(Self.sample(at: 5, frames: 120, thermal: .serious))
+        #expect(decodingInSoftware)
+        #expect(!warm)
+        #expect(serious)
+    }
+
+    /// 24 frames a second, sampled every 5 s.
+    @Test func onlyDropsWellAboveTheBackgroundRatePause() {
+        var background = SubtitleSyncStrainWatch()
+        var heavy = SubtitleSyncStrainWatch()
+        var backgroundPaused: [Bool] = []
+        var heavyPaused: [Bool] = []
+        for seconds in stride(from: 0, through: 60, by: 5) {
+            let frames = seconds * 24
+            backgroundPaused.append(background.note(Self.sample(at: Double(seconds), dropped: frames / 100, frames: frames)))
+            heavyPaused.append(heavy.note(Self.sample(at: Double(seconds), dropped: frames / 20, frames: frames)))
+        }
+        #expect(!backgroundPaused.contains(true))
+        // Ten seconds of frames before a share means anything.
+        #expect(heavyPaused == [false, false] + Array(repeating: true, count: 11))
+    }
+
+    @Test func itListensAgainAfterACalmThatGrowsEachTime() {
+        var watch = SubtitleSyncStrainWatch()
+        let paused = [
+            watch.note(Self.sample(at: 0, frames: 0, software: true)),
+            watch.note(Self.sample(at: 5, frames: 0)),
+            watch.note(Self.sample(at: 124, frames: 0)),
+            watch.note(Self.sample(at: 125, frames: 0)),
+            watch.note(Self.sample(at: 130, frames: 0, software: true)),
+            watch.note(Self.sample(at: 135, frames: 0)),
+            watch.note(Self.sample(at: 255, frames: 0)),
+            watch.note(Self.sample(at: 375, frames: 0)),
+        ]
+        #expect(paused == [true, true, true, false, true, true, true, false])
+    }
+
+    private static func sample(
+        at seconds: Double,
+        dropped: Int = 0,
+        frames: Int,
+        software: Bool = false,
+        thermal: ProcessInfo.ThermalState = .nominal
+    ) -> SubtitleSyncStrainWatch.Sample {
+        SubtitleSyncStrainWatch.Sample(
+            seconds: seconds,
+            droppedFrames: dropped,
+            totalFrames: frames,
+            softwareDecoding: software,
+            thermalState: thermal
+        )
+    }
+}
+
 @Suite("Subtitle sync in the engine")
 struct SubtitleSyncEngineTests {
+    @Test func strainPausesListeningAndKeepsTheTimingFound() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
+        try await Self.addTrack(to: engine, line: "First file")
+        let timing = SubtitleTiming(scale: 1, offset: -4)
+        engine.takeSubtitleSyncTiming(timing, ordinal: 1, generation: engine.subtitleSyncGeneration)
+
+        engine.noteSubtitleSyncStrain(Self.strain(at: 0, software: true))
+        #expect(engine.subtitleSyncPaused)
+        #expect(!engine.listensForSpeech)
+        #expect(engine.subtitleSync == .synced(timing))
+        #expect(engine.currentSubtitleText == "First file")
+
+        engine.noteSubtitleSyncStrain(Self.strain(at: 5))
+        engine.noteSubtitleSyncStrain(Self.strain(at: 125))
+        #expect(!engine.subtitleSyncPaused)
+        #expect(engine.listensForSpeech)
+        #expect(engine.subtitleSync == .synced(timing))
+    }
+
+    @Test func strainBeforeASyncLeavesTheFileAloneUntilSubtitlesGo() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
+        try await Self.addTrack(to: engine)
+        engine.noteSubtitleSyncStrain(Self.strain(at: 0, software: true))
+        #expect(engine.subtitleSyncPaused)
+        #expect(engine.subtitleSync == .idle)
+        #expect(!engine.listensForSpeech)
+
+        engine.selectSubtitleTrack(id: nil)
+        #expect(!engine.subtitleSyncPaused)
+    }
+
+    private static func strain(at seconds: Double, software: Bool = false) -> SubtitleSyncStrainWatch.Sample {
+        SubtitleSyncStrainWatch.Sample(
+            seconds: seconds,
+            droppedFrames: 0,
+            totalFrames: 0,
+            softwareDecoding: software,
+            thermalState: .nominal
+        )
+    }
+
     @Test func aSideLoadedTrackIsListenedToOnlyWhileSyncIsOn() async throws {
         let engine = SampleBufferPlayerEngine()
         defer { engine.shutdown() }
