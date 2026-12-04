@@ -24,7 +24,7 @@
 #
 set -euo pipefail
 
-DAV1D_VERSION="1.5.4"
+DAV1D_VERSION="1.5.5"
 DAV1D_REPO="https://code.videolan.org/videolan/dav1d.git"
 # Matches the app's deployment targets. The artifact cannot be used below them.
 TVOS_MIN="26.0"
