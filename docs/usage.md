@@ -244,6 +244,9 @@ engine.setAudioShaping(.off)
 - `nightMode` brings quiet passages up and loud ones down. `dialogueBoost`
   lifts the centre channel. `channelLimit` downmixes to `.stereo` or
   `.surround`.
+- `keepsLFE` mixes the LFE into the front channels when the limit leaves
+  the output without one, for a subwoofer behind a stereo link. A downmix
+  drops it otherwise. Alone it does nothing and decodes nothing.
 - While any of it is on, every audio track is decoded to PCM in the engine.
   AC-3, E-AC-3 and AAC stop passing through compressed, and Dolby Atmos is
   lost. Say so where you offer the setting.

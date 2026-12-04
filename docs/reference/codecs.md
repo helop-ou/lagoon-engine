@@ -109,15 +109,22 @@ mpegts` as stereo 48 kHz, 5.1 48 kHz (`pan=5.1|c0=c0|…`) and stereo 44.1 kHz.
 
 ### Audio shaping
 
-`setAudioShaping(_:)` takes a night mode, a dialogue boost and a channel
-limit. All of it runs in `AudioDecoder`, so while any of it is on, every track
-decodes to LPCM, including AC-3, E-AC-3 and AAC that would otherwise pass
-through. That loses Atmos. Turned off, those streams pass through again. A
-change applies through a re-demux from the current position, as the audio
-delay does.
+`setAudioShaping(_:)` takes a night mode, a dialogue boost, a channel limit
+and whether a downmix keeps the LFE. All of it runs in `AudioDecoder`, so
+while any of the first three is on, every track decodes to LPCM, including
+AC-3, E-AC-3 and AAC that would otherwise pass through. That loses Atmos.
+Turned off, those streams pass through again. A change applies through a
+re-demux from the current position, as the audio delay does.
 
 - **Channel limit.** The output layout becomes the limit's (stereo or 5.1)
   and swresample downmixes to it with its own default levels.
+- **LFE.** Swresample's default drops the LFE from an output without one.
+  With `keepsLFE` the matrix is built with an LFE mix level of 1, which
+  swresample splits between the front pair at -3 dB a side. Full level on
+  both sides would add up nearer to a 5.1 system's LFE, but a loud LFE alone
+  would then reach the limiter and pull the dialogue down with it. An output
+  that has an LFE channel keeps it there, and the option alone does not turn
+  decoding on.
 - **Dialogue boost.** With a centre channel, the remix matrix
   (`AudioShapingMatrix`) is swresample's own with the centre 3 dB up and every
   other channel 3 dB down. Stereo has no centre, so `AudioShaper` adds the
