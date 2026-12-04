@@ -29,6 +29,11 @@ public nonisolated struct EngineDiagnosticEvent: RawRepresentable, Hashable, Sen
     public static let playbackStartup = Self(rawValue: "playbackStartup")
     /// Nothing came back from the source within a few seconds of the open.
     public static let playbackSlowStart = Self(rawValue: "playbackSlowStart")
+    /// What subtitle sync came to for a track. `outcome` is `synced`,
+    /// `moved`, `jumped` or `gaveUp`, and `heardSeconds` the audio it
+    /// listened to. With a timing come `offsetMs`, `scale`, and the fit's
+    /// `zScore` and `speechSeconds`.
+    public static let subtitleSync = Self(rawValue: "subtitleSync")
 
     public static let allCases: [Self] = [
         .playbackPlay,
@@ -43,6 +48,7 @@ public nonisolated struct EngineDiagnosticEvent: RawRepresentable, Hashable, Sen
         .playbackSubtitleLoadFailed,
         .playbackStartup,
         .playbackSlowStart,
+        .subtitleSync,
     ]
 }
 

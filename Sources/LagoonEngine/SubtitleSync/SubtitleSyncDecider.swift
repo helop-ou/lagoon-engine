@@ -25,6 +25,8 @@ nonisolated struct SubtitleSyncDecider {
     static let stillSeconds = 0.15
 
     private(set) var applied: SubtitleTiming?
+    /// The fit `applied` came from, for diagnostics. Nil for a restored one.
+    private(set) var evidence: SubtitleSpeechMatch?
     private var previousGrowing: SubtitleSpeechMatch?
     private var previousShort: SubtitleSpeechMatch?
     /// Until the growing window, restarted at the jump, is sure again: it
@@ -46,6 +48,7 @@ nonisolated struct SubtitleSyncDecider {
             let candidate = Self.timing(for: growing)
             if applied.map({ $0.scale != candidate.scale || abs($0.offset - candidate.offset) > Self.refinementSeconds }) != false {
                 applied = candidate
+                evidence = growing
             }
             followsShortWindow = false
         }
@@ -58,12 +61,14 @@ nonisolated struct SubtitleSyncDecider {
                candidate.scale == current.scale,
                abs(candidate.offset - current.offset) > Self.jumpSeconds {
                 applied = candidate
+                evidence = short
                 followsShortWindow = true
                 isJump = true
                 // Its window is about to change.
                 previousGrowing = nil
             } else if followsShortWindow {
                 applied = candidate
+                evidence = short
             }
         }
         guard let applied, applied != before else { return nil }
