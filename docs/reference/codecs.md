@@ -109,10 +109,11 @@ mpegts` as stereo 48 kHz, 5.1 48 kHz (`pan=5.1|c0=c0|…`) and stereo 44.1 kHz.
 
 ### Audio shaping
 
-`setAudioShaping(_:)` takes a night mode, a dialogue boost, a channel limit
-and whether a downmix keeps the LFE. All of it runs in `AudioDecoder`, so
-while any of the first three is on, every track decodes to LPCM, including
-AC-3, E-AC-3 and AAC that would otherwise pass through. That loses Atmos.
+`setAudioShaping(_:)` takes a night mode, a dialogue boost, a channel limit,
+whether a downmix keeps the LFE, and a loudness target. All of it runs in
+`AudioDecoder`, so while any of them but the LFE option is on, every track
+decodes to LPCM, including AC-3, E-AC-3 and AAC that would otherwise pass
+through. That loses Atmos.
 Turned off, those streams pass through again. A change applies through a
 re-demux from the current position, as the audio delay does.
 
@@ -130,6 +131,15 @@ re-demux from the current position, as the audio delay does.
   other channel 3 dB down. Stereo has no centre, so `AudioShaper` adds the
   1 kHz band-pass of the mid signal back to both sides, about 6 dB at 1 kHz.
   Sound panned to one side has little mid and stays as it was.
+- **Loudness target.** `LoudnessMeter` measures ITU-R BS.1770 integrated
+  loudness over everything decoded so far: K-weighting, 400 ms blocks every
+  100 ms, the absolute gate at -70 LUFS and the relative one 10 LU under the
+  mean. `LoudnessLift` raises the title by its distance to the target, never
+  lowers it, and stops at 12 dB. It waits for ten seconds of gated blocks,
+  then moves the gain at most 1 dB/s up and 6 dB/s down. It sits in front
+  of night mode and the limiter. The measurement and the gain live in a
+  `LoudnessHistory` the demuxer keeps per stream, so a seek, a reopen and a
+  shaping change carry on from the level the title had reached.
 - **Night mode.** A feed-forward compressor linked across channels: -30 dB
   threshold, 4:1, 10 dB makeup, 10 ms attack, 250 ms release.
 - **Limiter.** While anything is on, a peak limiter with instant attack holds
@@ -137,9 +147,22 @@ re-demux from the current position, as the audio delay does.
 - A sample that is not a number (float PCM carries whatever the file holds)
   is shaped as silence, so it cannot stay in the filter or the envelope.
 
-No stage reads ahead of the sample it is shaping, so shaping adds no latency
-and the clock needs no correction. `AudioShapingTests` pins each stage on
-generated signals.
+No stage waits for a sample past the buffer in hand, so shaping adds no
+latency and the clock needs no correction. `AudioShapingTests` and
+`LoudnessTests` pin each stage on generated signals.
+
+The meter against ffmpeg 9.1's `ebur128` filter, and the lift to a target of
+-24 LUFS, on ten minutes of two titles:
+
+| Title | ffmpeg | The meter, same samples | Lift | Samples at the limiter |
+| --- | --- | --- | --- | --- |
+| A quiet film, AC-3 5.1, loudness range 20 LU | -33.0 | -33.02 | 11 dB for three minutes, then 7.4 to 9.0 | 7 of 173 million |
+| A sitcom episode, AAC 5.1 | -20.0 | -20.03 | none, the samples are untouched | |
+
+The film's lift overshoots by 2 dB while only its quiet opening has been
+heard, and settles as louder scenes arrive. The engine's own AC-3 decode
+reads the film 0.15 LU louder than ffmpeg's decode of the same stream, a
+difference in the decoders and not in the meter.
 
 ### Compression words in AC-3 and E-AC-3
 
