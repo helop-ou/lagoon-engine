@@ -218,7 +218,8 @@ nonisolated final class AudioDecoder {
             if status >= 0, let matrix = AudioShapingMatrix.coefficients(
                 from: &frame.pointee.ch_layout,
                 to: &outputLayout,
-                liftingCentre: shaping.dialogueBoost
+                liftingCentre: shaping.dialogueBoost,
+                keepingLFE: shaping.keepsLFE
             ) {
                 swr_set_matrix(context, matrix, Int32(AudioShapingMatrix.stride))
             }
