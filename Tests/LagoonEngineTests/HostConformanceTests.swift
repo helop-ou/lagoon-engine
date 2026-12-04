@@ -16,6 +16,7 @@ struct HostConformanceTests {
         #expect(engine.subtitleOffset == 0)
         #expect(engine.audioShaping == .off)
         #expect(engine.startupPhase == .started)
+        #expect(!engine.subtitleSyncPaused)
 
         let diagnostics: any PlayerEngineDiagnostics = EarlierDiagnostics()
         #expect(diagnostics.demuxReadAheadSeconds == 0)
