@@ -8,6 +8,30 @@ or reach it from one it can.
 Write them for someone adopting or upgrading the package: one short bullet
 per change, grouped under Added, Changed, Removed and Fixed.
 
+## 2.3.0
+
+December 2026. Subtitle sync costs less and makes way for playback. The new
+API is added to `PlayerEngine` with a default, so another conformer still
+builds. No change to the libraries.
+
+### Added
+
+- `subtitleSyncPaused` says when sync has stopped listening because playback
+  is under strain: video decoded in software, the device running hot, or more
+  than 2% of frames dropping over 30 s. A timing already found stays. It
+  listens again after two minutes without strain, twice as long each time
+  after. On an Apple TV 4K, faked strain paused it within 5 s, and the pause
+  brought the app's CPU back to where it is with sync off.
+
+### Changed
+
+- Sync gives up on a side-loaded track after 15 minutes of audio without a
+  fit, twice the slowest first sync measured, and stops listening to it while
+  the engine runs. A restored timing for the track starts it again.
+- The engine guide gives sync's cost as measured on an Apple TV 4K (3rd
+  generation): about 10% of one core while it searches for a fit and 4%
+  after, decoding included, against the simulator's much lower figures.
+
 ## 2.2.0
 
 December 2026. Subtitle sync, and four fixes. The new API is added to
