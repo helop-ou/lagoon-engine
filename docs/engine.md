@@ -187,12 +187,14 @@ remote control surface, anything that decides when playback starts.
 A host turns it on with `setAutomaticSubtitleSync(true)`. A side-loaded
 subtitle track then syncs itself to the audio, usually within 2 to 3
 minutes, and `subtitleSync` says whether the engine is listening or what
-timing it applied.
+timing it applied. `requestSubtitleSync()` does the same for one track
+whatever the setting, for a host that offers sync as an action.
 
 - **It listens only while it can help.** Only while a side-loaded track is
-  selected, sync is on, the viewer has not undone it and 15 minutes of audio
-  have not passed without a fit. Otherwise the speech detector does not exist
-  and costs nothing. Until the first sync it listens finely, about 10% of
+  selected, sync is on or was requested for it, the viewer has not undone it
+  and 15 minutes of audio have not passed without a fit. After those,
+  `subtitleSyncGaveUp` says so for that track. Otherwise the speech detector
+  does not exist and costs nothing. Until the first sync it listens finely, about 10% of
   one Apple TV core, and after it about 4%.
 - **Playback comes first.** While video is decoded in software, the device
   runs hot, or more than 2% of frames drop over 30 s, it stops listening and
@@ -209,9 +211,12 @@ timing it applied.
 - **Each track keeps its own result.** Switching back to a side-loaded track
   brings back its timing, and `undoSubtitleSync()` keeps the selected track
   on its own timing for as long as the engine runs.
-  `restoreSubtitleSync(_:trackID:)` and `undoSubtitleSync(trackID:)` carry
-  a timing or an undo over from an earlier engine. A restored timing applies
-  only while sync is on, and is still checked.
+  `restoreSubtitleSync(_:trackID:)`, `undoSubtitleSync(trackID:)` and
+  `requestSubtitleSync(trackID:)` carry a timing, an undo or a request over
+  from an earlier engine. A restored timing applies only while sync is on or
+  was requested for its track, and is still checked.
+- **A request starts over.** It clears an undo and a give-up for its track,
+  so the viewer can ask again.
 
 The mechanism and its measurements are in [subtitle
 sync](reference/codecs.md#subtitle-sync).
