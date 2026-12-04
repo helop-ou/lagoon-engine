@@ -19,9 +19,11 @@ field to learn, under the last addition.
 
 - A side-loaded subtitle track can sync itself to the audio.
   `setAutomaticSubtitleSync(true)` turns it on, `subtitleSync` says whether
-  the engine is listening or what timing it applied, `undoSubtitleSync()` puts
-  the file back on its own timing, and `restoreSubtitleSync(_:trackID:)`
-  applies a timing found earlier. The engine hears speech in the selected
+  the engine is listening or what timing it applied, and `undoSubtitleSync()`
+  keeps the selected file on its own timing. Each side-loaded track keeps its
+  own result while the engine runs, and `restoreSubtitleSync(_:trackID:)` and
+  `undoSubtitleSync(trackID:)` carry a timing or an undo over from an earlier
+  engine. The engine hears speech in the selected
   audio track with Apple's sound classifier, on its own queue and from its
   own decoder, and moves the subtitles only when two checks agree on a clear
   fit. A short window follows a broadcast recording's jump at an ad break. A
@@ -32,8 +34,9 @@ field to learn, under the last addition.
   Measured on six titles, each file moved eleven ways: every one synced, in a
   median of 3 minutes, with cues within 0.165 s at the 90th percentile, none
   over a second, and no other title's subtitles ever applied. Checked in the
-  tvOS and iOS simulators on a sidecar that is 1.4 s early. Its CPU on an
-  Apple TV has not been measured yet.
+  tvOS and iOS simulators on a sidecar that is 1.4 s early, and on iOS across
+  switches between three side-loaded files, one of them from another episode,
+  which never moved. Its CPU on an Apple TV has not been measured yet.
 - A subtitle that fails to load reports the status a refused download was
   answered with, in the new `playbackSubtitleLoadFailed` field `httpStatus`.
   It is the number and nothing else.
