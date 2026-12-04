@@ -497,6 +497,68 @@ struct SubtitleSyncEngineTests {
         #expect(engine.listensForSpeech)
     }
 
+    @Test func aRequestSyncsOneTrackWithAutomaticSyncOff() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        try await Self.addTrack(to: engine, line: "First file")
+        engine.requestSubtitleSync()
+        #expect(engine.subtitleSync == .listening)
+        #expect(engine.listensForSpeech)
+
+        try await Self.addTrack(to: engine, line: "Second file")
+        #expect(engine.subtitleSync == .idle)
+        #expect(!engine.listensForSpeech)
+
+        try await Self.select(1, on: engine)
+        #expect(engine.subtitleSync == .listening)
+    }
+
+    @Test func aRequestBringsBackAnUndoneTrack() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
+        try await Self.addTrack(to: engine)
+        engine.undoSubtitleSync()
+        #expect(engine.subtitleSync == .idle)
+
+        engine.requestSubtitleSync()
+        #expect(engine.subtitleSync == .listening)
+        #expect(engine.listensForSpeech)
+    }
+
+    @Test func givingUpIsSaidForItsTrackUntilARequestTriesAgain() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
+        try await Self.addTrack(to: engine, line: "First file")
+        #expect(!engine.subtitleSyncGaveUp)
+        engine.takeSubtitleSyncGiveUp(ordinal: 1, generation: engine.subtitleSyncGeneration)
+        #expect(engine.subtitleSyncGaveUp)
+
+        try await Self.addTrack(to: engine, line: "Second file")
+        #expect(!engine.subtitleSyncGaveUp)
+        try await Self.select(1, on: engine)
+        #expect(engine.subtitleSyncGaveUp)
+
+        engine.requestSubtitleSync()
+        #expect(!engine.subtitleSyncGaveUp)
+        #expect(engine.subtitleSync == .listening)
+    }
+
+    /// The host's record of a request from an earlier engine, with the
+    /// timing it found.
+    @Test func aRestoredTimingAppliesToATrackRequestedByTheHost() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        let timing = SubtitleTiming(scale: 1, offset: -4)
+        engine.requestSubtitleSync(trackID: 1)
+        engine.restoreSubtitleSync(timing, trackID: 1)
+        try await Self.addTrack(to: engine)
+        #expect(engine.subtitleSync == .synced(timing))
+        #expect(engine.currentSubtitleText == "Later line")
+        #expect(engine.listensForSpeech)
+    }
+
     /// The host's record of an undo from an earlier engine.
     @Test func aTrackUndoneByTheHostIsNeverListenedTo() async throws {
         let engine = SampleBufferPlayerEngine()
