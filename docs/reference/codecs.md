@@ -875,7 +875,9 @@ speech and moves the file onto it. Everything runs on the device.
   0.75 5.9%, at 0.9 10.1%. The classifier costs about 1.2% plus 0.74% for
   each window a second. The Frame-Loss Bench stayed level: 4, 4 and 5
   frames of about 1,450 dropped with sync listening, 4, 3 and 3 without.
-  Simulator and Mac figures were a half to a sixth of these.
+  Simulator and Mac figures were a half to a sixth of these. A device that
+  cannot spare it pauses listening: `SubtitleSyncStrainWatch` samples every
+  5 s, and a 2% share of dropped frames is six times that background rate.
 - **Cheaper settings lost accuracy.** Replayed over the corpus below,
   listening at 0.75 synced a minute later with 10% of cues over 0.2 s (5%
   at 0.9), and watching at 0 put 16% over. Listening in bursts after the

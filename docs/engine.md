@@ -194,6 +194,10 @@ timing it applied.
   have not passed without a fit. Otherwise the speech detector does not exist
   and costs nothing. Until the first sync it listens finely, about 10% of
   one Apple TV core, and after it about 4%.
+- **Playback comes first.** While video is decoded in software, the device
+  runs hot, or more than 2% of frames drop over 30 s, it stops listening and
+  `subtitleSyncPaused` says so. A timing already found stays. It listens
+  again after two minutes without strain, twice as long each time after.
 - **It never touches playback.** The detector decodes its own copy of the
   selected audio track on its own queue, and drops what it cannot keep up
   with rather than hold the demux loop.
