@@ -19,11 +19,20 @@ public nonisolated struct AudioShaping: Sendable, Equatable {
     /// gets the speech band of what both channels share lifted instead.
     public var dialogueBoost: Bool
     public var channelLimit: ChannelLimit?
+    /// The LFE mixed into the front channels, 3 dB down on each side, when
+    /// the downmix has no LFE of its own. Alone it turns nothing on.
+    public var keepsLFE: Bool
 
-    public init(nightMode: Bool = false, dialogueBoost: Bool = false, channelLimit: ChannelLimit? = nil) {
+    public init(
+        nightMode: Bool = false,
+        dialogueBoost: Bool = false,
+        channelLimit: ChannelLimit? = nil,
+        keepsLFE: Bool = false
+    ) {
         self.nightMode = nightMode
         self.dialogueBoost = dialogueBoost
         self.channelLimit = channelLimit
+        self.keepsLFE = keepsLFE
     }
 
     public static let off = AudioShaping()
@@ -31,27 +40,36 @@ public nonisolated struct AudioShaping: Sendable, Equatable {
     public var isActive: Bool { nightMode || dialogueBoost || channelLimit != nil }
 }
 
-/// The remix matrix for the dialogue boost: swresample's own downmix, with
-/// the centre 3 dB up and every other channel 3 dB down.
+/// The remix matrix when swresample's own downmix is not enough: the centre
+/// 3 dB up and every other channel 3 dB down for the dialogue boost, and the
+/// LFE folded into the fronts.
 nonisolated enum AudioShapingMatrix {
     static let centreGain = 2.0.squareRoot()
     static let otherGain = 1 / 2.0.squareRoot()
+    /// swresample halves the power between a front pair, so each side gets
+    /// the LFE 3 dB down.
+    static let lfeMixLevel = 1.0
     /// swresample's `SWR_CH_MAX`. `swr_build_matrix2` scales all 64 rows of
     /// 64 whatever the layouts, so a matrix sized to the channels has it
     /// rewriting the heap past the end.
     static let stride = 64
 
     /// `matrix[input + stride * output]`, as `swr_set_matrix` reads it.
-    /// Nil when there is no centre to lift, or nothing to lift it over, so
-    /// swresample's default stands.
+    /// Nil when there is no centre to lift or nothing to lift it over, and
+    /// no LFE the output would lose, so swresample's default stands.
     static func coefficients(
         from input: UnsafePointer<AVChannelLayout>,
         to output: UnsafePointer<AVChannelLayout>,
-        liftingCentre: Bool
+        liftingCentre: Bool,
+        keepingLFE: Bool
     ) -> [Double]? {
-        guard liftingCentre, input.pointee.nb_channels > 1 else { return nil }
-        let centre = av_channel_layout_index_from_channel(input, AV_CHAN_FRONT_CENTER)
-        guard centre >= 0 else { return nil }
+        let centre = liftingCentre && input.pointee.nb_channels > 1
+            ? av_channel_layout_index_from_channel(input, AV_CHAN_FRONT_CENTER)
+            : -1
+        let foldsLFE = keepingLFE
+            && av_channel_layout_index_from_channel(input, AV_CHAN_LOW_FREQUENCY) >= 0
+            && av_channel_layout_index_from_channel(output, AV_CHAN_LOW_FREQUENCY) < 0
+        guard centre >= 0 || foldsLFE else { return nil }
         let inputCount = Int(input.pointee.nb_channels)
         let outputCount = Int(output.pointee.nb_channels)
         var matrix = [Double](repeating: 0, count: stride * stride)
@@ -59,11 +77,12 @@ nonisolated enum AudioShapingMatrix {
         // normalised there, so neither is it here: the limiter holds peaks.
         let status = swr_build_matrix2(
             input, output,
-            1 / 2.0.squareRoot(), 1 / 2.0.squareRoot(), 0,
+            1 / 2.0.squareRoot(), 1 / 2.0.squareRoot(), foldsLFE ? lfeMixLevel : 0,
             Double(Int32.max), 1,
             &matrix, stride, AV_MATRIX_ENCODING_NONE, nil
         )
         guard status >= 0 else { return nil }
+        guard centre >= 0 else { return matrix }
         for out in 0..<outputCount {
             for channel in 0..<inputCount {
                 matrix[channel + stride * out] *= channel == Int(centre) ? centreGain : otherGain
