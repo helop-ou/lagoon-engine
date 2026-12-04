@@ -43,14 +43,57 @@ struct AudioShapingTests {
     @Test func withoutACentreTheMatrixIsSwresamplesOwn() {
         var stereo = AVChannelLayout()
         av_channel_layout_default(&stereo, 2)
-        #expect(AudioShapingMatrix.coefficients(from: &stereo, to: &stereo, liftingCentre: true) == nil)
+        #expect(AudioShapingMatrix.coefficients(from: &stereo, to: &stereo, liftingCentre: true, keepingLFE: false) == nil)
         var surround = AVChannelLayout()
         av_channel_layout_default(&surround, 6)
-        #expect(AudioShapingMatrix.coefficients(from: &surround, to: &stereo, liftingCentre: false) == nil)
+        #expect(AudioShapingMatrix.coefficients(from: &surround, to: &stereo, liftingCentre: false, keepingLFE: false) == nil)
         // Mono is all centre, with nothing to lift it over.
         var mono = AVChannelLayout()
         av_channel_layout_default(&mono, 1)
-        #expect(AudioShapingMatrix.coefficients(from: &mono, to: &mono, liftingCentre: true) == nil)
+        #expect(AudioShapingMatrix.coefficients(from: &mono, to: &mono, liftingCentre: true, keepingLFE: false) == nil)
+    }
+
+    /// A 0.1 tone in the LFE alone. Swresample splits it between the pair,
+    /// 3 dB down a side, and the boost takes it down 3 dB more with the rest.
+    @Test func theLFEReachesAStereoDownmixOnlyWhenKept() throws {
+        var surround = AVChannelLayout()
+        av_channel_layout_default(&surround, 6)
+        let lfe = av_channel_layout_index_from_channel(&surround, AV_CHAN_LOW_FREQUENCY)
+        #expect(lfe >= 0)
+
+        #expect(try leftPeak(shaping: AudioShaping(channelLimit: .stereo), channel: lfe) < 0.001)
+        let kept = try leftPeak(shaping: AudioShaping(channelLimit: .stereo, keepsLFE: true), channel: lfe)
+        #expect(abs(kept - 0.1 / Float(2).squareRoot()) < 0.002)
+        let boosted = try leftPeak(
+            shaping: AudioShaping(dialogueBoost: true, channelLimit: .stereo, keepsLFE: true),
+            channel: lfe
+        )
+        #expect(abs(boosted - 0.05) < 0.002)
+    }
+
+    /// 7.1 capped to 5.1 still has an LFE channel, so nothing is folded.
+    @Test func anOutputWithItsOwnLFEKeepsItThere() throws {
+        var wide = AVChannelLayout()
+        av_channel_layout_default(&wide, 8)
+        let input = av_channel_layout_index_from_channel(&wide, AV_CHAN_LOW_FREQUENCY)
+        var surround = AVChannelLayout()
+        av_channel_layout_default(&surround, 6)
+        let output = Int(av_channel_layout_index_from_channel(&surround, AV_CHAN_LOW_FREQUENCY))
+        #expect(AudioShapingMatrix.coefficients(from: &wide, to: &surround, liftingCentre: false, keepingLFE: true) == nil)
+
+        let decoder = try makeDecoder(channels: 8, shaping: AudioShaping(channelLimit: .surround, keepsLFE: true))
+        let levels = try peaks(decoder, channels: 8, seconds: 1) { channel, sample in
+            channel == Int(input) ? Self.sine(1_000, sample) * 0.1 : 0
+        }
+        #expect(abs(levels[output] - 0.1) < 0.002)
+        #expect(levels.enumerated().allSatisfy { $0.offset == output || $0.element < 0.001 }, "\(levels)")
+    }
+
+    @Test func keepingTheLFEAloneTurnsNothingOn() {
+        #expect(!AudioShaping(keepsLFE: true).isActive)
+        var stereo = AVChannelLayout()
+        av_channel_layout_default(&stereo, 2)
+        #expect(AudioShapingMatrix.coefficients(from: &stereo, to: &stereo, liftingCentre: false, keepingLFE: true) == nil)
     }
 
     /// `swr_build_matrix2` scales 64 rows of 64 whatever the layouts. A
@@ -60,7 +103,7 @@ struct AudioShapingTests {
         av_channel_layout_default(&surround, 6)
         var stereo = AVChannelLayout()
         av_channel_layout_default(&stereo, 2)
-        let matrix = try #require(AudioShapingMatrix.coefficients(from: &surround, to: &stereo, liftingCentre: true))
+        let matrix = try #require(AudioShapingMatrix.coefficients(from: &surround, to: &stereo, liftingCentre: true, keepingLFE: false))
         #expect(AudioShapingMatrix.stride >= 64)
         #expect(matrix.count >= AudioShapingMatrix.stride * 64)
     }
