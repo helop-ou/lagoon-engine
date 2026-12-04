@@ -22,22 +22,28 @@ public nonisolated struct AudioShaping: Sendable, Equatable {
     /// The LFE mixed into the front channels, 3 dB down on each side, when
     /// the downmix has no LFE of its own. Alone it turns nothing on.
     public var keepsLFE: Bool
+    /// In LUFS, kept within -36 to -12. A title quieter than this is lifted
+    /// towards it, by 12 dB at most, once ten seconds of it have been heard.
+    /// A louder one is left alone.
+    public var loudnessTarget: Double?
 
     public init(
         nightMode: Bool = false,
         dialogueBoost: Bool = false,
         channelLimit: ChannelLimit? = nil,
-        keepsLFE: Bool = false
+        keepsLFE: Bool = false,
+        loudnessTarget: Double? = nil
     ) {
         self.nightMode = nightMode
         self.dialogueBoost = dialogueBoost
         self.channelLimit = channelLimit
         self.keepsLFE = keepsLFE
+        self.loudnessTarget = loudnessTarget
     }
 
     public static let off = AudioShaping()
 
-    public var isActive: Bool { nightMode || dialogueBoost || channelLimit != nil }
+    public var isActive: Bool { nightMode || dialogueBoost || channelLimit != nil || loudnessTarget != nil }
 }
 
 /// The remix matrix when swresample's own downmix is not enough: the centre

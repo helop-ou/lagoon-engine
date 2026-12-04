@@ -1,10 +1,11 @@
 import Foundation
 
 /// Applies `AudioShaping` in place to interleaved Float32 LPCM: the stereo
-/// speech lift, the night-mode compressor, then a peak limiter.
+/// speech lift, the loudness lift, the night-mode compressor, then a peak
+/// limiter.
 ///
-/// Every stage reacts only to samples it has already seen, never ahead, so
-/// shaping adds no latency and the clock has nothing to correct for.
+/// No stage waits for a sample past the buffer in hand, so shaping adds no
+/// latency and the clock has nothing to correct for.
 nonisolated struct AudioShaper {
     static let nightThresholdDecibels: Float = -30
     static let nightRatio: Float = 4
@@ -24,8 +25,18 @@ nonisolated struct AudioShaper {
     private var envelope: Float = 0
     private var limiterGain: Float = 1
     private var speechBand: Biquad
+    private var loudness: LoudnessLift?
 
-    init(shaping: AudioShaping, sampleRate: Int32, channels: Int) {
+    /// `channelWeights` are `LoudnessMeter.channelWeights(for:)` of the
+    /// output layout, every channel alike without them. Without a history
+    /// the loudness measured dies with this shaper.
+    init(
+        shaping: AudioShaping,
+        sampleRate: Int32,
+        channels: Int,
+        channelWeights: [Double]? = nil,
+        loudnessHistory: LoudnessHistory? = nil
+    ) {
         self.channels = max(channels, 1)
         nightMode = shaping.nightMode
         dialogueBoost = shaping.dialogueBoost
@@ -34,12 +45,21 @@ nonisolated struct AudioShaper {
         release = Self.smoothing(seconds: 0.250, sampleRate: rate)
         limiterRelease = Self.smoothing(seconds: 0.050, sampleRate: rate)
         speechBand = Biquad(bandPassAt: 1_000, q: 0.7, sampleRate: rate)
+        if let target = shaping.loudnessTarget {
+            loudness = LoudnessLift(
+                target: target,
+                sampleRate: Double(rate),
+                weights: channelWeights ?? [Double](repeating: 1, count: self.channels),
+                history: loudnessHistory ?? LoudnessHistory()
+            )
+        }
     }
 
     mutating func reset() {
         envelope = 0
         limiterGain = 1
         speechBand.reset()
+        loudness?.reset()
     }
 
     mutating func process(_ samples: UnsafeMutablePointer<Float>, frames: Int) {
@@ -52,6 +72,7 @@ nonisolated struct AudioShaper {
         if dialogueBoost, liftsSpeechBand, channels == 2 {
             liftSpeechBand(samples, frames: frames)
         }
+        loudness?.process(samples, frames: frames)
         if nightMode {
             compress(samples, frames: frames)
         }
