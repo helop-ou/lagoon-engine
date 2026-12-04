@@ -246,9 +246,85 @@ struct SubtitleSyncEngineTests {
         #expect(engine.currentSubtitleText == nil)
     }
 
+    /// Off means every file keeps its own timing.
+    @Test func aRestoredTimingWaitsForSyncToBeOn() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        let timing = SubtitleTiming(scale: 1, offset: -4)
+        engine.restoreSubtitleSync(timing, trackID: 1)
+        try await Self.addTrack(to: engine)
+        #expect(engine.subtitleSync == .idle)
+        #expect(engine.currentSubtitleText == nil)
+
+        engine.setAutomaticSubtitleSync(true)
+        #expect(engine.subtitleSync == .synced(timing))
+        #expect(engine.currentSubtitleText == "Later line")
+    }
+
+    @Test func aTimingFoundComesBackWithItsTrack() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
+        try await Self.addTrack(to: engine, line: "First file")
+        let timing = SubtitleTiming(scale: 1, offset: -4)
+        engine.takeSubtitleSyncTiming(timing, ordinal: 1, generation: engine.subtitleSyncGeneration)
+        #expect(engine.currentSubtitleText == "First file")
+
+        try await Self.addTrack(to: engine, line: "Second file")
+        #expect(engine.subtitleSync == .listening)
+        #expect(engine.currentSubtitleText == nil)
+
+        try await Self.select(1, on: engine)
+        #expect(engine.subtitleSync == .synced(timing))
+        #expect(engine.currentSubtitleText == "First file")
+    }
+
+    @Test func aLateTimingFromTheTrackLeftIsDropped() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
+        try await Self.addTrack(to: engine, line: "First file")
+        let left = engine.subtitleSyncGeneration
+        try await Self.addTrack(to: engine, line: "Second file")
+        engine.takeSubtitleSyncTiming(SubtitleTiming(offset: -4), ordinal: 1, generation: left)
+        #expect(engine.subtitleSync == .listening)
+
+        try await Self.select(1, on: engine)
+        #expect(engine.subtitleSync == .listening)
+        #expect(engine.currentSubtitleText == nil)
+    }
+
+    @Test func anUndoneTrackStaysUndoneAfterASwitch() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
+        try await Self.addTrack(to: engine, line: "First file")
+        engine.takeSubtitleSyncTiming(SubtitleTiming(offset: -4), ordinal: 1, generation: engine.subtitleSyncGeneration)
+        engine.undoSubtitleSync()
+        try await Self.addTrack(to: engine, line: "Second file")
+        #expect(engine.listensForSpeech)
+
+        try await Self.select(1, on: engine)
+        #expect(engine.subtitleSync == .idle)
+        #expect(!engine.listensForSpeech)
+        #expect(engine.currentSubtitleText == nil)
+    }
+
+    /// The host's record of an undo from an earlier engine.
+    @Test func aTrackUndoneByTheHostIsNeverListenedTo() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
+        engine.undoSubtitleSync(trackID: 1)
+        try await Self.addTrack(to: engine)
+        #expect(engine.subtitleSync == .idle)
+        #expect(!engine.listensForSpeech)
+    }
+
     @Test func theViewersOffsetAddsToTheSyncsTiming() async throws {
         let engine = SampleBufferPlayerEngine()
         defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
         engine.restoreSubtitleSync(SubtitleTiming(scale: 2, offset: 0), trackID: 1)
         try await Self.addTrack(to: engine)
         // 3-5 s in the file plays at 6-10 s.
@@ -257,15 +333,30 @@ struct SubtitleSyncEngineTests {
         #expect(engine.currentSubtitleText == "Later line")
     }
 
-    private static func addTrack(to engine: SampleBufferPlayerEngine) async throws {
+    /// Adds and selects a side-loaded track with one line at 3-5 s. The
+    /// engine here has no embedded tracks, so tracks number from 1.
+    private static func addTrack(to engine: SampleBufferPlayerEngine, line: String = "Later line") async throws {
+        let id = engine.subtitleTracks.count + 1
         engine.addExternalSubtitle(ExternalSubtitleTrack(
-            url: URL(string: "https://example.invalid/subtitle.srt")!,
-            preloadedData: Data("1\n00:00:03,000 --> 00:00:05,000\nLater line\n".utf8),
+            url: URL(string: "https://example.invalid/subtitle-\(id).srt")!,
+            preloadedData: Data("1\n00:00:03,000 --> 00:00:05,000\n\(line)\n".utf8),
             title: "English",
             language: "eng",
             select: true,
             isDownloaded: true
         ))
-        try await eventuallyTrue(timeout: .seconds(10)) { engine.subtitleTracks.first?.isSelected == true }
+        try await selected(id, on: engine)
+    }
+
+    private static func select(_ id: Int, on engine: SampleBufferPlayerEngine) async throws {
+        engine.selectSubtitleTrack(id: id)
+        try await selected(id, on: engine)
+    }
+
+    /// A side-loaded selection lands once its file loads.
+    private static func selected(_ id: Int, on engine: SampleBufferPlayerEngine) async throws {
+        try await eventuallyTrue(timeout: .seconds(10)) {
+            engine.subtitleTracks.first { $0.engineID == id }?.isSelected == true
+        }
     }
 }

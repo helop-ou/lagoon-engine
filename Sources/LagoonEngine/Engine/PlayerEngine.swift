@@ -123,10 +123,13 @@ public protocol PlayerEngine: AnyObject, Observable {
     /// a host turns it on. Listening costs CPU, so it happens only then.
     func setAutomaticSubtitleSync(_ enabled: Bool)
     /// Puts the selected track back on its own timing and stops syncing it
-    /// until a track is selected again.
+    /// for as long as the engine runs.
     func undoSubtitleSync()
-    /// A timing found earlier for side-loaded track `trackID`, applied as
-    /// soon as that track is selected and loaded, and still checked.
+    /// `undoSubtitleSync()` for track `trackID`, selected or not: for a track
+    /// the viewer undid in an earlier engine.
+    func undoSubtitleSync(trackID: Int)
+    /// A timing found earlier for side-loaded track `trackID`, applied while
+    /// sync is on and that track is selected, and still checked.
     func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int)
     /// Audio-only playback while the app is in the background.
     func setVideoOutputSuspended(_ suspended: Bool)
@@ -164,6 +167,7 @@ public extension PlayerEngine {
     var subtitleSync: SubtitleSyncState { .idle }
     func setAutomaticSubtitleSync(_ enabled: Bool) {}
     func undoSubtitleSync() {}
+    func undoSubtitleSync(trackID: Int) {}
     func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int) {}
     func setVideoOutputSuspended(_ suspended: Bool) {}
     func setPictureInPictureSubtitles(_ style: BurnedInSubtitleStyle?) {}

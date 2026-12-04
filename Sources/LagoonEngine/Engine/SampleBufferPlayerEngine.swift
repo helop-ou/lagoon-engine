@@ -414,14 +414,16 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     @ObservationIgnored private var automaticSubtitleSync = false
     @ObservationIgnored private var subtitleSyncSession: SubtitleSyncSession?
     /// Bumped by every new session, so a late timing from an old one is
-    /// dropped.
-    @ObservationIgnored private var subtitleSyncGeneration = 0
+    /// dropped. Internal for tests.
+    @ObservationIgnored private(set) var subtitleSyncGeneration = 0
     @ObservationIgnored private var subtitleSyncTiming = SubtitleTiming.unchanged
     /// The selected track's cues when it is side-loaded, for a sync turned on
     /// after it loaded.
     @ObservationIgnored private var selectedExternalCues: [SubtitleCue] = []
-    @ObservationIgnored private var subtitleSyncUndoneOrdinal: Int?
-    @ObservationIgnored private var pendingSubtitleSyncRestore: (ordinal: Int, timing: SubtitleTiming)?
+    /// By side-loaded track, for as long as the engine runs, so switching
+    /// back to a track brings back its timing, or keeps it undone.
+    @ObservationIgnored private var subtitleSyncTimings: [Int: SubtitleTiming] = [:]
+    @ObservationIgnored private var subtitleSyncUndone: Set<Int> = []
     // Bumped on every subtitle selection change so a stale external
     // download can't overwrite a newer choice's cues.
     @ObservationIgnored private var externalLoadToken = 0
@@ -984,19 +986,32 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     }
 
     public func undoSubtitleSync() {
-        let ordinal = shared.withLock { $0.selectedSubtitleOrdinal }
-        subtitleSyncUndoneOrdinal = ordinal
-        if pendingSubtitleSyncRestore?.ordinal == ordinal {
-            pendingSubtitleSyncRestore = nil
+        undoSubtitleSync(trackID: shared.withLock { $0.selectedSubtitleOrdinal })
+    }
+
+    public func undoSubtitleSync(trackID: Int) {
+        subtitleSyncUndone.insert(trackID)
+        subtitleSyncTimings[trackID] = nil
+        if shared.withLock({ $0.selectedSubtitleOrdinal }) == trackID {
+            restartSubtitleSync()
         }
-        restartSubtitleSync()
     }
 
     public func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int) {
-        pendingSubtitleSyncRestore = (trackID, timing)
-        if shared.withLock({ $0.selectedSubtitleOrdinal }) == trackID, !selectedExternalCues.isEmpty {
+        subtitleSyncUndone.remove(trackID)
+        subtitleSyncTimings[trackID] = timing
+        if shared.withLock({ $0.selectedSubtitleOrdinal }) == trackID {
             restartSubtitleSync()
         }
+    }
+
+    /// A session's timing for track `ordinal`. Internal for tests.
+    func takeSubtitleSyncTiming(_ timing: SubtitleTiming, ordinal: Int, generation: Int) {
+        guard subtitleSyncGeneration == generation else { return }
+        subtitleSyncTimings[ordinal] = timing
+        subtitleSyncTiming = timing
+        subtitleSync = .synced(timing)
+        applySubtitleTiming()
     }
 
     /// Stops the detector whenever sync cannot help: listening costs CPU.
@@ -1005,20 +1020,15 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         subtitleSyncSession = nil
         subtitleSyncGeneration += 1
         let ordinal = shared.withLock { $0.selectedSubtitleOrdinal }
-        var restored: SubtitleTiming?
-        if let pending = pendingSubtitleSyncRestore, pending.ordinal == ordinal, !selectedExternalCues.isEmpty {
-            restored = pending.timing
-            pendingSubtitleSyncRestore = nil
-        }
+        let syncs = automaticSubtitleSync && !shutdownRequested && !selectedExternalCues.isEmpty
+            && !subtitleSyncUndone.contains(ordinal)
+        let restored = syncs ? subtitleSyncTimings[ordinal] : nil
         subtitleSyncTiming = restored ?? .unchanged
-        if automaticSubtitleSync, !shutdownRequested, ordinal != subtitleSyncUndoneOrdinal, !selectedExternalCues.isEmpty {
+        if syncs {
             let generation = subtitleSyncGeneration
             let session = SubtitleSyncSession(cues: selectedExternalCues, applied: restored) { [weak self] timing in
                 Task { @MainActor [weak self] in
-                    guard let self, self.subtitleSyncGeneration == generation else { return }
-                    self.subtitleSyncTiming = timing
-                    self.subtitleSync = .synced(timing)
-                    self.applySubtitleTiming()
+                    self?.takeSubtitleSyncTiming(timing, ordinal: ordinal, generation: generation)
                 }
             }
             subtitleSyncSession = session
@@ -1033,7 +1043,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                 $0.subtitleSyncSession = nil
                 $0.listensForSpeech = false
             }
-            subtitleSync = restored.map { .synced($0) } ?? .idle
+            subtitleSync = .idle
         }
         applySubtitleTiming()
     }
@@ -1140,7 +1150,6 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
         onTrackSelectionChanged?()
         selectedExternalCues = ordinal > embeddedSubtitleCount && ordinal != Self.closedCaptionTrackID ? cues : []
-        subtitleSyncUndoneOrdinal = nil
         restartSubtitleSync()
         // A bitmap stream's line on screen comes from the demuxer's packet
         // store when the demux loop applies the choice, with no seek.
