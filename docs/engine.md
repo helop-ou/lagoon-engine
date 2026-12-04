@@ -203,6 +203,11 @@ timing it applied.
   with rather than hold the demux loop.
 - **Wrong subtitles never move.** Subtitles move only when two checks agree
   on a clear fit with enough speech behind it.
+- **It says what it came to.** Each timing applied, and a give-up, is
+  recorded as a `subtitleSync` diagnostic event: an `outcome` of `synced`,
+  `moved`, `jumped` or `gaveUp`, the `heardSeconds` listened to, and with a
+  timing its `offsetMs` and `scale` and the fit's `zScore` and
+  `speechSeconds`. Numbers and that one word, nothing of the file.
 - **A timing scales as well as offsets.** A cue at file time `t` plays at
   `t × scale + offset`, for text, bitmap and styled subtitles alike, and the
   viewer's `subtitleOffset` lands on top.

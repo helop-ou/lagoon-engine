@@ -306,6 +306,7 @@ func record(_ event: EngineDiagnosticEvent, _ fields: [String: DiagnosticValue])
     switch event {
     case .playbackStartup: break   // firstByteMs, containerOpenedMs, streamsProbedMs, firstFrameMs
     case .playbackSlowStart: break // nothing came back within a few seconds
+    case .subtitleSync: break      // outcome, heardSeconds, offsetMs, scale, zScore, speechSeconds
     default: break
     }
 }
