@@ -19,13 +19,13 @@ public nonisolated struct SubtitleTiming: Hashable, Sendable {
 
 /// What automatic subtitle sync is doing for the selected track.
 public nonisolated enum SubtitleSyncState: Hashable, Sendable {
-    /// Not listening: sync is off, the selected track is not side-loaded,
-    /// the viewer undid it, or 15 minutes of audio found no fit.
+    /// Not listening: sync is off and was not requested for the selected
+    /// track, the track is not side-loaded, the viewer undid it, or 15
+    /// minutes of audio found no fit.
     case idle
     /// Listening to the audio for a fit. Nothing has moved yet.
     case listening
-    /// The track plays on this timing, found from the audio or restored.
-    /// While automatic sync is on it is still checked: a broadcast recording
-    /// can jump at an ad break.
+    /// The track plays on this timing, found from the audio or restored. It
+    /// is still checked: a broadcast recording can jump at an ad break.
     case synced(SubtitleTiming)
 }
