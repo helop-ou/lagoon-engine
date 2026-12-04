@@ -114,6 +114,24 @@ nonisolated struct SubtitleSyncSessionTests {
         #expect(run.timings.isEmpty)
     }
 
+    /// Listening costs CPU, and a file that fits syncs well inside this.
+    @Test func aTrackThatNeverFitsIsGivenUpOn() async {
+        let run = Run(Dialogue(seed: 31), file: Dialogue(seed: 81).spans)
+        await run.play(through: SubtitleSyncSession.giveUpSeconds - SubtitleSyncSession.checkSeconds)
+        #expect(!run.gaveUp)
+        await run.play(through: SubtitleSyncSession.giveUpSeconds)
+        #expect(run.gaveUp)
+        #expect(run.timings.isEmpty)
+    }
+
+    @Test func aTrackInStepIsNeverGivenUpOn() async {
+        let dialogue = Dialogue(seed: 32)
+        let run = Run(dialogue, file: dialogue.spans.map { SpokenSpan(start: $0.start + 2, end: $0.end + 2) })
+        await run.play(through: SubtitleSyncSession.giveUpSeconds + 60)
+        #expect(!run.timings.isEmpty)
+        #expect(!run.gaveUp)
+    }
+
     @Test func aSeekBackChecksAgainAtOnce() async {
         let run = Run(Dialogue(seed: 9), file: Self.jumping(Dialogue(seed: 9)))
         await run.play(through: 780)
@@ -138,16 +156,25 @@ nonisolated struct SubtitleSyncSessionTests {
         let hearing = FakeHearing()
         private let lock = NSLock()
         private var log: [(second: Double, timing: SubtitleTiming)] = []
+        private var gaveUpFlag = false
         private var session: SubtitleSyncSession!
         private var heardThrough = 0.0
 
         var timings: [(second: Double, timing: SubtitleTiming)] { lock.withLock { log } }
+        var gaveUp: Bool { lock.withLock { gaveUpFlag } }
 
         init(_ dialogue: Dialogue, file: [SpokenSpan]) {
             self.dialogue = dialogue
-            session = SubtitleSyncSession(cues: file.map { SubtitleCue(start: $0.start, end: $0.end, text: "Line", images: []) }, applied: nil) { [unowned self] timing in
-                lock.withLock { log.append((heardThrough, timing)) }
-            }
+            session = SubtitleSyncSession(
+                cues: file.map { SubtitleCue(start: $0.start, end: $0.end, text: "Line", images: []) },
+                applied: nil,
+                onTiming: { [unowned self] timing in
+                    lock.withLock { log.append((heardThrough, timing)) }
+                },
+                onGiveUp: { [unowned self] in
+                    lock.withLock { gaveUpFlag = true }
+                }
+            )
             session.attach(hearing)
         }
 
@@ -308,6 +335,29 @@ struct SubtitleSyncEngineTests {
         #expect(engine.subtitleSync == .idle)
         #expect(!engine.listensForSpeech)
         #expect(engine.currentSubtitleText == nil)
+    }
+
+    @Test func aTrackGivenUpOnStopsListeningUntilRestored() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.setAutomaticSubtitleSync(true)
+        try await Self.addTrack(to: engine, line: "First file")
+        let stale = engine.subtitleSyncGeneration - 1
+        engine.takeSubtitleSyncGiveUp(ordinal: 1, generation: stale)
+        #expect(engine.listensForSpeech)
+        engine.takeSubtitleSyncGiveUp(ordinal: 1, generation: engine.subtitleSyncGeneration)
+        #expect(engine.subtitleSync == .idle)
+        #expect(!engine.listensForSpeech)
+
+        try await Self.addTrack(to: engine, line: "Second file")
+        #expect(engine.subtitleSync == .listening)
+        try await Self.select(1, on: engine)
+        #expect(engine.subtitleSync == .idle)
+
+        let timing = SubtitleTiming(scale: 1, offset: -4)
+        engine.restoreSubtitleSync(timing, trackID: 1)
+        #expect(engine.subtitleSync == .synced(timing))
+        #expect(engine.listensForSpeech)
     }
 
     /// The host's record of an undo from an earlier engine.
