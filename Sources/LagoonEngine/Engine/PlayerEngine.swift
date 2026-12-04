@@ -95,6 +95,10 @@ public protocol PlayerEngine: AnyObject, Observable {
     /// timing already found stays. It listens again once playback has run
     /// smoothly for a couple of minutes, longer each time.
     var subtitleSyncPaused: Bool { get }
+    /// Fifteen minutes of audio found no fit for the selected track, so sync
+    /// stopped listening to it. A request or a restored timing starts it
+    /// again.
+    var subtitleSyncGaveUp: Bool { get }
     var audioShaping: AudioShaping { get }
     /// What the byte cache is holding, for a scrub bar's buffered ranges.
     /// `.empty` for an engine that caches nothing, and for a local file.
@@ -133,8 +137,15 @@ public protocol PlayerEngine: AnyObject, Observable {
     /// `undoSubtitleSync()` for track `trackID`, selected or not: for a track
     /// the viewer undid in an earlier engine.
     func undoSubtitleSync(trackID: Int)
+    /// Syncs the selected side-loaded track as automatic sync would, whether
+    /// or not that is on, and again after an undo or after giving up.
+    func requestSubtitleSync()
+    /// `requestSubtitleSync()` for track `trackID`, selected or not: for a
+    /// track the viewer asked to sync in an earlier engine.
+    func requestSubtitleSync(trackID: Int)
     /// A timing found earlier for side-loaded track `trackID`, applied while
-    /// sync is on and that track is selected, and still checked.
+    /// that track is selected and sync is on or was requested for it, and
+    /// still checked.
     func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int)
     /// Audio-only playback while the app is in the background.
     func setVideoOutputSuspended(_ suspended: Bool)
@@ -174,6 +185,9 @@ public extension PlayerEngine {
     func setAutomaticSubtitleSync(_ enabled: Bool) {}
     func undoSubtitleSync() {}
     func undoSubtitleSync(trackID: Int) {}
+    var subtitleSyncGaveUp: Bool { false }
+    func requestSubtitleSync() {}
+    func requestSubtitleSync(trackID: Int) {}
     func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int) {}
     func setVideoOutputSuspended(_ suspended: Bool) {}
     func setPictureInPictureSubtitles(_ style: BurnedInSubtitleStyle?) {}

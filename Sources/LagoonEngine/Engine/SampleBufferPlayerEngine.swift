@@ -40,6 +40,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     private(set) public var subtitleOffset: Double = 0
     private(set) public var subtitleSync: SubtitleSyncState = .idle
     private(set) public var subtitleSyncPaused = false
+    private(set) public var subtitleSyncGaveUp = false
     /// HUD line: the selected audio stream as the demuxer sees it (codec,
     /// channels, FFmpeg's Atmos/JOC verdict).
     public private(set) var audioDiagnostic: String?
@@ -425,8 +426,10 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// back to a track brings back its timing, or keeps it undone.
     @ObservationIgnored private var subtitleSyncTimings: [Int: SubtitleTiming] = [:]
     @ObservationIgnored private var subtitleSyncUndone: Set<Int> = []
+    /// Tracks the host asked to sync, whatever automatic sync is set to.
+    @ObservationIgnored private var subtitleSyncRequested: Set<Int> = []
     /// Tracks no fit was found for. The same audio would not find one later.
-    @ObservationIgnored private var subtitleSyncGaveUp: Set<Int> = []
+    @ObservationIgnored private var subtitleSyncGivenUp: Set<Int> = []
     @ObservationIgnored private var subtitleSyncStrain = SubtitleSyncStrainWatch()
     /// Time observer ticks since strain was last sampled. Starts due, so a
     /// title decoded in software pauses sync at once.
@@ -1005,9 +1008,22 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         }
     }
 
+    public func requestSubtitleSync() {
+        requestSubtitleSync(trackID: shared.withLock { $0.selectedSubtitleOrdinal })
+    }
+
+    public func requestSubtitleSync(trackID: Int) {
+        subtitleSyncRequested.insert(trackID)
+        subtitleSyncUndone.remove(trackID)
+        subtitleSyncGivenUp.remove(trackID)
+        if shared.withLock({ $0.selectedSubtitleOrdinal }) == trackID {
+            restartSubtitleSync()
+        }
+    }
+
     public func restoreSubtitleSync(_ timing: SubtitleTiming, trackID: Int) {
         subtitleSyncUndone.remove(trackID)
-        subtitleSyncGaveUp.remove(trackID)
+        subtitleSyncGivenUp.remove(trackID)
         subtitleSyncTimings[trackID] = timing
         if shared.withLock({ $0.selectedSubtitleOrdinal }) == trackID {
             restartSubtitleSync()
@@ -1026,7 +1042,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// A session that found no fit for track `ordinal`. Internal for tests.
     func takeSubtitleSyncGiveUp(ordinal: Int, generation: Int) {
         guard subtitleSyncGeneration == generation else { return }
-        subtitleSyncGaveUp.insert(ordinal)
+        subtitleSyncGivenUp.insert(ordinal)
         restartSubtitleSync()
     }
 
@@ -1069,8 +1085,10 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         subtitleSyncSession = nil
         subtitleSyncGeneration += 1
         let ordinal = shared.withLock { $0.selectedSubtitleOrdinal }
-        let eligible = automaticSubtitleSync && !shutdownRequested && !selectedExternalCues.isEmpty
-            && !subtitleSyncUndone.contains(ordinal) && !subtitleSyncGaveUp.contains(ordinal)
+        let wanted = automaticSubtitleSync || subtitleSyncRequested.contains(ordinal)
+        let eligible = wanted && !shutdownRequested && !selectedExternalCues.isEmpty
+            && !subtitleSyncUndone.contains(ordinal) && !subtitleSyncGivenUp.contains(ordinal)
+        subtitleSyncGaveUp = subtitleSyncGivenUp.contains(ordinal)
         if !eligible, subtitleSyncPaused {
             subtitleSyncPaused = false
             subtitleSyncStrain = SubtitleSyncStrainWatch()
