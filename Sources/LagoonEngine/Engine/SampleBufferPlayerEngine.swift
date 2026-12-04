@@ -1038,22 +1038,29 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         restartSubtitleSync()
     }
 
+    /// Stands in for playback's own strain. Internal for tests.
+    @ObservationIgnored var subtitleSyncStrainSample: (() -> SubtitleSyncStrainWatch.Sample)?
+
     /// Every 5 s while sync listens or is paused: listening is the one cost
-    /// playback can shed.
-    private func watchSubtitleSyncStrain() {
+    /// playback can shed. Internal for tests.
+    func watchSubtitleSyncStrain() {
         guard subtitleSyncSession != nil || subtitleSyncPaused else { return }
         subtitleSyncStrainTicks += 1
         guard subtitleSyncStrainTicks >= Self.subtitleSyncStrainTickInterval else { return }
         subtitleSyncStrainTicks = 0
+        noteSubtitleSyncStrain(subtitleSyncStrainSample?() ?? currentSubtitleSyncStrain())
+    }
+
+    private func currentSubtitleSyncStrain() -> SubtitleSyncStrainWatch.Sample {
         // The answer lands for the next sample.
         refreshVideoPerformanceMetrics()
-        noteSubtitleSyncStrain(SubtitleSyncStrainWatch.Sample(
+        return SubtitleSyncStrainWatch.Sample(
             seconds: ProcessInfo.processInfo.systemUptime,
             droppedFrames: videoPerformance?.droppedFrames ?? 0,
             totalFrames: videoPerformance?.totalFrames ?? 0,
             softwareDecoding: softwareDecodeStage != nil,
             thermalState: ProcessInfo.processInfo.thermalState
-        ))
+        )
     }
 
     /// Stops the detector whenever sync cannot help: listening costs CPU.

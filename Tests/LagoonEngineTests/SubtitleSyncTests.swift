@@ -340,6 +340,37 @@ struct SubtitleSyncEngineTests {
         #expect(!engine.subtitleSyncPaused)
     }
 
+    /// The time observer calls this ten times a second.
+    @Test func strainIsSampledAtOnceThenEveryFiveSeconds() async throws {
+        let engine = SampleBufferPlayerEngine()
+        defer { engine.shutdown() }
+        engine.watchSubtitleSyncStrain()
+        engine.setAutomaticSubtitleSync(true)
+        try await Self.addTrack(to: engine)
+        // Playback's own: an engine showing no video is under no strain.
+        engine.watchSubtitleSyncStrain()
+        #expect(!engine.subtitleSyncPaused)
+
+        let samples = StrainSamples()
+        engine.subtitleSyncStrainSample = { samples.next() }
+        for _ in 0..<49 {
+            engine.watchSubtitleSyncStrain()
+        }
+        #expect(samples.count == 0)
+        engine.watchSubtitleSyncStrain()
+        #expect(samples.count == 1)
+        #expect(engine.subtitleSyncPaused)
+    }
+
+    private final class StrainSamples {
+        private(set) var count = 0
+
+        func next() -> SubtitleSyncStrainWatch.Sample {
+            count += 1
+            return SubtitleSyncEngineTests.strain(at: Double(count) * 5, software: true)
+        }
+    }
+
     private static func strain(at seconds: Double, software: Bool = false) -> SubtitleSyncStrainWatch.Sample {
         SubtitleSyncStrainWatch.Sample(
             seconds: seconds,
