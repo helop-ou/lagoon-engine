@@ -8,10 +8,10 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>Libdav1d</string>
     <key>CFBundlePackageType</key><string>FMWK</string>
-    <key>CFBundleShortVersionString</key><string>1.5.4</string>
+    <key>CFBundleShortVersionString</key><string>1.5.5</string>
     <key>CFBundleSignature</key><string>????</string>
     <key>CFBundleSupportedPlatforms</key><array><string>AppleTVSimulator</string></array>
-    <key>CFBundleVersion</key><string>1.5.4</string>
+    <key>CFBundleVersion</key><string>1.5.5</string>
     <key>MinimumOSVersion</key><string>100.0</string>
     <key>NSPrincipalClass</key><string></string>
 </dict>
