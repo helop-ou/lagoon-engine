@@ -798,6 +798,77 @@ struct PlaybackCacheTests {
         coordinator.discardAll()
     }
 
+    /// Two players can overlap: a second play request arrives while the
+    /// first player is still closing. The one that closes late must not
+    /// cancel the scope the new one reads from.
+    @MainActor
+    @Test func aScopeIsRetiredOnlyByTheEngineThatActivatedIt() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let coordinator = PlaybackCacheCoordinator(rootDirectory: root, isEnabled: true)
+        func activate(_ item: String) -> PlaybackCacheSession? {
+            coordinator.activate(
+                itemID: item,
+                url: URL(string: "https://media.test/\(item).mkv")!,
+                delivery: .stableFile,
+                expectedLength: 1_024
+            )
+        }
+        func stage(_ item: String) -> PlaybackCacheSession? {
+            coordinator.stageNext(
+                itemID: item,
+                url: URL(string: "https://media.test/\(item).mkv")!,
+                delivery: .stableFile,
+                expectedLength: 1_024
+            )
+        }
+        let old = try #require(activate("film"))
+        let new = try #require(activate("film"))
+        let staged = try #require(stage("next"))
+
+        coordinator.discard(old, preservingNext: false)
+        #expect(coordinator.current === new)
+        #expect(coordinator.next === staged)
+        coordinator.discard(nil, preservingNext: false)
+        #expect(coordinator.current === new)
+        #expect(coordinator.next === staged)
+
+        coordinator.discard(new, preservingNext: true)
+        #expect(coordinator.current == nil)
+        #expect(coordinator.next === staged)
+        // With nothing current, a late engine still clears a staged scope
+        // nobody will play, whether it has a scope of its own or not.
+        coordinator.discard(old, preservingNext: false)
+        #expect(coordinator.next == nil)
+        let stagedAgain = try #require(stage("next"))
+        #expect(coordinator.next === stagedAgain)
+        coordinator.discard(nil, preservingNext: false)
+        #expect(coordinator.next == nil)
+    }
+
+    /// The same through two engines, which share one coordinator. No await
+    /// between the steps, so no other test's engine can take a turn.
+    @MainActor
+    @Test func anEngineThatClosesLateLeavesTheNewEnginesCacheAlone() async throws {
+        let url = URL(string: "https://media.test/\(UUID().uuidString).mkv")!
+        let old = SampleBufferPlayerEngine()
+        let new = SampleBufferPlayerEngine()
+        old.prepare(url: url, itemID: "overlap", expectedLength: 1_024, startSeconds: 0, initialAudioOrdinal: nil)
+        new.prepare(url: url, itemID: "overlap", expectedLength: 1_024, startSeconds: 0, initialAudioOrdinal: nil)
+        let session = try #require(new.cacheSessionForFill)
+        #expect(PlaybackCacheOwner.coordinator.current === session)
+
+        old.discardPlaybackCache(preservingStagedSuccessor: false)
+        let survived = PlaybackCacheOwner.coordinator.current === session
+        new.discardPlaybackCache(preservingStagedSuccessor: false)
+        let retired = PlaybackCacheOwner.coordinator.current == nil
+
+        #expect(survived, "the engine that closed late cancelled the new engine's scope")
+        #expect(retired)
+        await old.shutdownAndRetire()
+        await new.shutdownAndRetire()
+    }
+
     @MainActor
     @Test func coordinatorCreatesAndPromotesTranscodeResourceCaches() throws {
         let root = FileManager.default.temporaryDirectory
