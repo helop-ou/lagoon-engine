@@ -51,6 +51,7 @@ let package = Package(
                 .copy("Fixtures/OutOfSpecDolbyVision"),
                 .copy("Fixtures/PresentationOrder"),
                 .copy("Fixtures/SeekLanding"),
+                .copy("Fixtures/ShortPicture"),
                 .copy("Fixtures/AAC"),
                 .copy("Fixtures/AC3"),
                 .copy("Fixtures/StaticHDRMetadata"),
