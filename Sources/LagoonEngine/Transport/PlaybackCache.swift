@@ -2044,6 +2044,14 @@ final class PlaybackCacheCoordinator {
         }
     }
 
+    /// An engine retiring the scope it activated. Nothing happens once
+    /// another engine's scope is current: the engine that closes late would
+    /// take the cache from under the one that has just started.
+    func discard(_ session: PlaybackCacheSession?, preservingNext: Bool) {
+        guard current == nil || current === session else { return }
+        discardCurrent(preservingNext: preservingNext)
+    }
+
     func discardAll() {
         discardCurrent(preservingNext: false)
     }

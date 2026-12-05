@@ -670,13 +670,16 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         PlaybackCacheOwner.coordinator.discardNext(itemID: itemID)
     }
 
-    /// Retires the active scope. A handoff keeps the staged successor, which
-    /// the next engine's `prepare` promotes.
+    /// Retires this engine's scope. A handoff keeps the staged successor,
+    /// which the next engine's `prepare` promotes. Another engine's scope is
+    /// left alone, so the order two engines close and start in does not
+    /// matter.
     public func discardPlaybackCache(preservingStagedSuccessor: Bool) {
         suspendBufferFillInternal()
         if !preservingStagedSuccessor { stopSuccessorWarm() }
+        let session = cacheSessionForFill
         cacheSessionForFill = nil
-        PlaybackCacheOwner.coordinator.discardCurrent(preservingNext: preservingStagedSuccessor)
+        PlaybackCacheOwner.coordinator.discard(session, preservingNext: preservingStagedSuccessor)
         publishBufferState(nil)
     }
 
