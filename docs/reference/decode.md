@@ -113,7 +113,10 @@ warning: meson assembles the `.S` files with the C compiler, and without
 - **1.5.5 against 1.5.4.** Both CLIs on an M4 Max, on four clips encoded
   from real footage, five runs each: the pictures are identical, 1080p 8-bit
   takes 4 to 8% less CPU, 1080p 10-bit about 1% less, and 4K 10-bit the
-  same. Not timed on an Apple TV.
+  same. On an Apple TV 4K (3rd generation), Release, a 4K HDR10+ AV1 episode
+  at 11.7 Mbps over the same 60 s window, the two alternated with thermals
+  nominal: 1.5.4 dropped 2, 1 and 0 of about 1450 frames at 1.7 to 1.8 ms a
+  frame, and 1.5.5 dropped 1, 0 and 2 at 1.6 to 1.7 ms.
 - **No second assembly win.** The archive exports 573 NEON routines, 247 of
   them high-bit-depth. The DotProd and I8MM motion-compensation variants are
   8-bit only, and FFmpeg's wrapper already avoids copying packets and
