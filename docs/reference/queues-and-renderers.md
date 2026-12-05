@@ -191,6 +191,15 @@ degrading source). Neither default is settled on hardware.
   queue before end of file. An empty queue must stay empty for one second
   before the engine pauses the shared clock, so one 100 ms scheduling tick
   cannot become a visible micro-stall.
+- A dry video queue is not a stall where the title has no picture. Some
+  titles carry a minute of sound after the last frame. On a cached stream
+  the demux loop parks there on a full audio queue (270 buffers, 5.7 s of
+  AAC or more), so the video queue is empty and never finishes until end of
+  file. The engine used to stop the clock for 5 s at the last frame and then
+  re-prime. Audio queued 3 s or more past the last video read means no
+  picture is coming: more than any muxer interleaves, and under what the
+  parked loop holds. A slow network runs both queues dry together and still
+  stalls. `ShortPictureTests` plays such a title.
 - The engine holds the synchronizer (buffering) and resumes at the demuxer's
   12-frame low-water cushion. If that cushion is not rebuilt within 5 s, it
   re-primes audio, video, renderers and the clock at the current position.
