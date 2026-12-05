@@ -25,6 +25,11 @@ nonisolated enum PlaybackStarvationPolicy {
     /// Renderer delivery lead, not engine queue depth, which AVFoundation
     /// normally drains to zero.
     static let audioFloorSeconds = 0.25
+    /// Audio read this far past the last picture, with no picture queued,
+    /// is a stretch the title has no picture for: one whose picture ends
+    /// before its sound. More than any muxer interleaves, and less than the
+    /// 5.7 s of audio the demux loop holds when it parks on a full queue.
+    static let pictureGapSeconds = 3.0
 
     struct Snapshot {
         var isBuffering = false
@@ -41,6 +46,8 @@ nonisolated enum PlaybackStarvationPolicy {
         /// Nil until the first audio sample reaches the renderer: nothing is
         /// starved before that.
         var audioDeliveryLeadSeconds: Double?
+        /// Furthest audio the demuxer has queued since the last flush.
+        var audioReadTo: Double?
     }
 
     static func starvation(_ snapshot: Snapshot) -> PlaybackStarvation {
@@ -53,7 +60,8 @@ nonisolated enum PlaybackStarvationPolicy {
         // they scale with rate to keep the same wall-clock cushion.
         if !snapshot.videoQueueFinished,
            snapshot.videoQueueCount == 0,
-           snapshot.videoBufferedTo - snapshot.position < videoLeadSeconds * snapshot.rate {
+           snapshot.videoBufferedTo - snapshot.position < videoLeadSeconds * snapshot.rate,
+           !hasNoPictureToWaitFor(snapshot) {
             return .video
         }
         if snapshot.hasAudio,
@@ -63,6 +71,13 @@ nonisolated enum PlaybackStarvationPolicy {
             return .audio
         }
         return .none
+    }
+
+    /// The demuxer read on and found only audio. Stopping the clock for a
+    /// picture that is not there pauses the sound for nothing.
+    private static func hasNoPictureToWaitFor(_ snapshot: Snapshot) -> Bool {
+        guard let audioReadTo = snapshot.audioReadTo else { return false }
+        return audioReadTo - snapshot.videoBufferedTo >= pictureGapSeconds
     }
 }
 

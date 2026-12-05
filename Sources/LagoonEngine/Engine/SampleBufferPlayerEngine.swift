@@ -386,6 +386,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// Every audio buffer queued for the renderer, in order. Set before
     /// `prepare`.
     @ObservationIgnored nonisolated(unsafe) var queuedAudioObserverForTesting: ((CMSampleBuffer) -> Void)?
+    /// Gives a local file the demux watermarks of a cached stream, which is
+    /// what a title from a server plays under. Set before `prepare`.
+    @ObservationIgnored nonisolated(unsafe) var usesCachedWatermarksForTesting = false
     /// Pump queue only.
     @ObservationIgnored nonisolated(unsafe) private var subtitleCompositor: SubtitleFrameCompositor?
     @ObservationIgnored nonisolated(unsafe) private var burnIn = SubtitleBurnIn()
@@ -2717,7 +2720,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             audioQueueFinished: audioQueue.isFinished,
             audioDeliveryLeadSeconds: shared.withLock {
                 $0.lastEnqueuedAudioEndSeconds.map { $0 - seconds }
-            }
+            },
+            audioReadTo: hasAudioTrack ? shared.withLock { $0.audioQueuedThroughSeconds } : nil
         ))
     }
 
@@ -3012,6 +3016,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             reportOpenFailure(error)
             return nil
         }
+        deliveryIsCached = deliveryIsCached || usesCachedWatermarksForTesting
         shared.withLock { $0.deliveryIsCached = deliveryIsCached }
         return deliveryIsCached
     }
