@@ -50,6 +50,37 @@ struct PlaybackStarvationPolicyTests {
         }) == .none)
     }
 
+    /// The picture of some titles ends before the sound. The demuxer has
+    /// read on and found only audio, so stopping the clock would pause the
+    /// sound for a picture that is not coming.
+    @Test func audioReadWellPastTheLastPictureIsNotVideoStarvation() {
+        let dry = healthy {
+            $0.videoQueueCount = 0
+            $0.videoBufferedTo = $0.position + 0.1
+        }
+        #expect(PlaybackStarvationPolicy.starvation(dry) == .video)
+
+        var absent = dry
+        absent.audioReadTo = dry.videoBufferedTo + PlaybackStarvationPolicy.pictureGapSeconds
+        #expect(PlaybackStarvationPolicy.starvation(absent) == .none)
+
+        // A slow network runs both dry together, so the audio read stops
+        // beside the last picture. Measured from the picture, not the clock.
+        var starved = dry
+        starved.audioReadTo = dry.videoBufferedTo + PlaybackStarvationPolicy.pictureGapSeconds - 0.05
+        #expect(PlaybackStarvationPolicy.starvation(starved) == .video)
+    }
+
+    @Test func theSoundStillStarvesWhereThereIsNoPicture() {
+        let snapshot = healthy {
+            $0.videoQueueCount = 0
+            $0.videoBufferedTo = $0.position
+            $0.audioReadTo = $0.position + 10
+            $0.audioDeliveryLeadSeconds = 0
+        }
+        #expect(PlaybackStarvationPolicy.starvation(snapshot) == .audio)
+    }
+
     /// Both dry reports video: it is the half the viewer can see freeze,
     /// and the recovery wanted is the same either way.
     @Test func videoWinsWhenBothAreDry() {
