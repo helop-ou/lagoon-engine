@@ -11,7 +11,7 @@ per change, grouped under Added, Changed, Removed and Fixed.
 ## 2.4.0
 
 December 2026. Two sound options, subtitle sync on request and in
-diagnostics, and dav1d 1.5.5. The new API has defaults: `AudioShaping`'s
+diagnostics, dav1d 1.5.5, and one stall fixed. The new API has defaults: `AudioShaping`'s
 initialiser gains two defaulted parameters and `PlayerEngine` gains members
 another conformer need not write. One library changes, dav1d. A diagnostic
 sink receives one more event.
@@ -45,6 +45,17 @@ sink receives one more event.
   on both: 0 to 2 frames dropped of about 1450 in each of three runs.
 - A restored subtitle sync timing applies to a track that was requested, as
   well as while automatic sync is on.
+
+### Fixed
+
+- A title whose picture ends before its sound now plays the sound out. On a
+  cached stream the clock stopped for five seconds at the last frame and the
+  stream was re-primed: the demux loop parks there on a full audio queue, and
+  the empty video queue beside it was read as a stall. Audio queued three
+  seconds or more past the last video read now means there is no picture to
+  wait for. A slow network still stalls as before. Seen as a pause about a
+  minute before the end of six episodes in a row, and reproduced with a
+  generated file.
 
 ## 2.3.0
 
