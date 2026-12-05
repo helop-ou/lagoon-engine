@@ -11,7 +11,7 @@ per change, grouped under Added, Changed, Removed and Fixed.
 ## 2.4.0
 
 December 2026. Two sound options, subtitle sync on request and in
-diagnostics, dav1d 1.5.5, and one stall fixed. The new API has defaults: `AudioShaping`'s
+diagnostics, dav1d 1.5.5, and two playback fixes. The new API has defaults: `AudioShaping`'s
 initialiser gains two defaulted parameters and `PlayerEngine` gains members
 another conformer need not write. One library changes, dav1d. A diagnostic
 sink receives one more event.
@@ -56,6 +56,11 @@ sink receives one more event.
   wait for. A slow network still stalls as before. Seen as a pause about a
   minute before the end of six episodes in a row, and reproduced with a
   generated file.
+- An engine that closes after another has started no longer takes the new
+  engine's cache with it. `discardPlaybackCache` retired whatever scope was
+  current, so when a host started a second player before the first had
+  closed, the new one's reads were cancelled and its start took 10 s where
+  3 s is normal. An engine now retires only the scope it activated.
 
 ## 2.3.0
 
