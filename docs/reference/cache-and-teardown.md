@@ -182,6 +182,14 @@ demux read on a utility queue, so the main actor never inherits file or
 network teardown. Stale scope directories are discarded when a new
 coordinator starts.
 
+**An engine retires only the scope it activated.** Two engines can overlap
+when a host starts a second player before the first has closed. The one that
+closes late used to discard whatever scope was current, which was the new
+engine's: its reads were cancelled and the start took 10 s where 3 s is
+normal. `discardPlaybackCache` now does nothing once another engine's scope
+is current. With nothing current it still clears a staged successor nobody
+will play.
+
 **Player exit is two-phase, and the first phase is synchronous.** Before the
 host dismisses the player, the main actor cancels clocks, observer and
 subtitle work, detaches system media state, marks the engine cancelled and
