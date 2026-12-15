@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreVideo
 import Foundation
+import Libavformat
 import Testing
 @testable import LagoonEngine
 
@@ -134,6 +135,69 @@ struct TransportEndToEndTests {
         #expect(!opened)
         #expect(failure == .httpStatus(401))
         #expect(SimulatedOrigin.requests(path: "/refused.mkv").count == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func aCachedReadReportsTheFaultOnlyWhileRetrying(refused: Bool) async throws {
+        SimulatedOrigin.reset()
+        let path = "/busy.mkv"
+        let body = Self.pattern(count: 65_536)
+        SimulatedOrigin.serve(path, body: body, fault: .status(503))
+        let scope = try Self.scope(path: path, length: body.count, requestSize: Int64(body.count))
+        defer { scope.cancelAndRemove() }
+        let failures = TransportFailureRecorder()
+        async let read = Self.offPool {
+            let io = try FFmpegCachedIO(source: scope, failures: failures)
+            defer { io.close() }
+            let context = try #require(io.context)
+            var bytes = [UInt8](repeating: 0, count: 16)
+            let count = avio_read(context, &bytes, 16)
+            return (count, Data(bytes))
+        }
+
+        try await waitUntil { SimulatedOrigin.requests(path: path).count >= 2 }
+        #expect(failures.retryingFailure == .httpStatus(503))
+        #expect(failures.lastFailure == nil)
+        SimulatedOrigin.serve(path, body: body, fault: refused ? .status(403) : nil)
+        let (count, received) = try await read
+        #expect(failures.retryingFailure == nil)
+        if refused {
+            #expect(count < 0)
+            #expect(failures.lastFailure == .httpStatus(403))
+        } else {
+            #expect(count == 16)
+            #expect(received == body.prefix(16))
+            #expect(failures.lastFailure == nil)
+        }
+    }
+
+    @MainActor
+    @Test(arguments: [false, true])
+    func anUncachedStartReportsTheFaultUntilRecoveryOrShutdown(shutDown: Bool) async throws {
+        SimulatedOrigin.reset()
+        let path = "/busy-uncached.mkv"
+        let film = try Self.fixture()
+        SimulatedOrigin.serve(path, body: film, fault: .status(503))
+        SampleBufferPlayerEngine.mutesAudioForTesting = true
+        let engine = SampleBufferPlayerEngine()
+        let player: any PlayerEngine = engine
+        engine.transportSessionConfiguration = SimulatedOrigin.configuration()
+        engine.prepare(url: SimulatedOrigin.url(path), startSeconds: 0, initialAudioOrdinal: nil)
+        engine.attach(displayLayer: AVSampleBufferDisplayLayer())
+        engine.play()
+
+        try await waitUntil { SimulatedOrigin.requests(path: path).count >= 2 }
+        #expect(player.retryingTransportFailure == .httpStatus(503))
+        if shutDown {
+            engine.shutdown()
+            #expect(player.retryingTransportFailure == nil)
+            await engine.expectRetired()
+        } else {
+            SimulatedOrigin.serve(path, body: film)
+            try await waitUntil { player.startupPhase == .started }
+            #expect(player.retryingTransportFailure == nil)
+            await engine.shutdownAndRetire()
+        }
     }
 
     // MARK: - HLS through the network transport

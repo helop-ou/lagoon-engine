@@ -497,7 +497,9 @@ nonisolated final class URLSessionByteSource: FFmpegByteSource, @unchecked Senda
         condition.unlock()
     }
 
-    func read(offset: Int64, length: Int, priority: Float) throws -> Data {
+    func read(
+        offset: Int64, length: Int, priority: Float, failures: TransportFailureRecorder? = nil
+    ) throws -> Data {
         guard length > 0 else { return Data() }
         condition.lock()
         guard !closed else {
@@ -512,6 +514,8 @@ nonisolated final class URLSessionByteSource: FFmpegByteSource, @unchecked Senda
         let target = min(length, 64 * 1_024)
         var waitStarted = Date()
         var receivedAtWaitStart = receivedBytes
+        var didRetry = false
+        defer { if didRetry { failures?.endRetry() } }
         while true {
             if closed {
                 condition.unlock()
@@ -536,6 +540,8 @@ nonisolated final class URLSessionByteSource: FFmpegByteSource, @unchecked Senda
                     throw error
                 }
                 retryCount += 1
+                didRetry = true
+                failures?.beginRetry(after: error)
                 // `cancel()` broadcasts, so closing wakes this at once.
                 let deadline = Date().addingTimeInterval(delay)
                 while !closed, !isInterrupted(), Date() < deadline {
@@ -799,7 +805,9 @@ nonisolated final class AES128CBCByteSource: FFmpegByteSource, @unchecked Sendab
         inner.cancel()
     }
 
-    func read(offset: Int64, length: Int, priority: Float) throws -> Data {
+    func read(
+        offset: Int64, length: Int, priority: Float, failures: TransportFailureRecorder? = nil
+    ) throws -> Data {
         lock.lock()
         defer { lock.unlock() }
         guard offset == decryptedPosition else { throw FFmpegTransportError.invalidOffset }
@@ -811,7 +819,9 @@ nonisolated final class AES128CBCByteSource: FFmpegByteSource, @unchecked Sendab
                 try finalizeLocked()
                 break
             }
-            let chunk = try inner.read(offset: innerPosition, length: Int(inner.requestSize), priority: priority)
+            let chunk = try inner.read(
+                offset: innerPosition, length: Int(inner.requestSize), priority: priority, failures: failures
+            )
             if chunk.isEmpty {
                 innerEnded = true
                 continue

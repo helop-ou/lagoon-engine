@@ -478,6 +478,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// How far the current start has got. `.started` once the first frame is
     /// up, and it stays there through later seeks.
     public private(set) var startupPhase: PlaybackStartupPhase = .idle
+    public var retryingTransportFailure: PlaybackTransportFailure? {
+        demuxer.retryingTransportFailure
+    }
     @ObservationIgnored private var slowStartTask: Task<Void, Never>?
     /// Internal so a test need not wait the full five seconds.
     @ObservationIgnored var slowStartSeconds = PlaybackStartupTimeline.slowStartSeconds

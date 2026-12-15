@@ -22,6 +22,9 @@ public protocol PlayerEngine: AnyObject, Observable {
     var isBuffering: Bool { get }
     /// How far the start has got towards its first frame.
     var startupPhase: PlaybackStartupPhase { get }
+    /// Poll for the network fault the current read is retrying. Background
+    /// fills and terminal failures do not count.
+    var retryingTransportFailure: PlaybackTransportFailure? { get }
     /// Requested rate. Survives a pause, so Play resumes at the chosen speed.
     var rate: Double { get }
     /// Renderer underruns recovered this session. Diagnostic.
@@ -170,6 +173,7 @@ public protocol PlayerEngine: AnyObject, Observable {
 public extension PlayerEngine {
     var clockPosition: Double { timePosition }
     var startupPhase: PlaybackStartupPhase { .started }
+    var retryingTransportFailure: PlaybackTransportFailure? { nil }
     func play(atHostTime hostTime: CMTime) { play() }
     func setCorrectionRate(_ multiplier: Double) {}
     var subtitleLoadState: SubtitleLoadState { .idle }

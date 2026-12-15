@@ -420,6 +420,7 @@ nonisolated protocol PlaybackRangeLoading: AnyObject, Sendable {
         url: URL,
         range: PlaybackByteRange,
         priority: Float,
+        failures: TransportFailureRecorder?,
         firstByte: @escaping @Sendable () -> Void
     ) throws -> PlaybackRangeResponse
     func cancelAll()
@@ -433,6 +434,7 @@ extension PlaybackRangeLoading {
         url: URL,
         range: PlaybackByteRange,
         priority: Float,
+        failures: TransportFailureRecorder?,
         firstByte: @escaping @Sendable () -> Void
     ) throws -> PlaybackRangeResponse {
         firstByte()
@@ -805,9 +807,11 @@ nonisolated final class URLSessionPlaybackRangeLoader: NSObject, PlaybackRangeLo
         url: URL,
         range: PlaybackByteRange,
         priority: Float,
+        failures: TransportFailureRecorder? = nil,
         firstByte: @escaping @Sendable () -> Void
     ) throws -> PlaybackRangeResponse {
         var attempt = 0
+        defer { if attempt > 0 { failures?.endRetry() } }
         var firstFailureAt: Date?
         // A retry's response is not the first byte.
         let reported = FirstByteMark()
@@ -855,7 +859,8 @@ nonisolated final class URLSessionPlaybackRangeLoader: NSObject, PlaybackRangeLo
                 // Anything else keeps its two quick retries.
                 let started = firstFailureAt ?? Date()
                 firstFailureAt = started
-                let pause: TimeInterval? = if NetworkRetryPolicy.isTransient(error) {
+                let transient = NetworkRetryPolicy.isTransient(error)
+                let pause: TimeInterval? = if transient {
                     retryPolicy.delay(
                         beforeAttempt: attempt,
                         elapsedSinceFirstFailure: Date().timeIntervalSince(started),
@@ -865,6 +870,11 @@ nonisolated final class URLSessionPlaybackRangeLoader: NSObject, PlaybackRangeLo
                     attempt < 2 ? 0.2 * Double(attempt + 1) : nil
                 }
                 guard let pause else { throw error }
+                if transient {
+                    failures?.beginRetry(after: error)
+                } else {
+                    failures?.endRetry()
+                }
                 attempt += 1
                 guard NetworkRetryPolicy.pause(pause, unless: { lock.withLock { cancelled } }) else {
                     throw PlaybackCacheError.cancelled
@@ -1115,17 +1125,22 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
         body()
     }
 
-    func read(offset: Int64, length: Int, priority: Float = URLSessionTask.highPriority) throws -> Data {
-        try read(offset: offset, length: length, priority: priority, readAhead: true)
+    func read(
+        offset: Int64, length: Int, priority: Float = URLSessionTask.highPriority,
+        failures: TransportFailureRecorder? = nil
+    ) throws -> Data {
+        try read(offset: offset, length: length, priority: priority, readAhead: true, failures: failures)
     }
 
     /// Disc metadata has its own byte budget, so small descriptor reads skip
     /// the megabyte read-ahead.
-    func readMetadata(offset: Int64, length: Int) throws -> Data {
-        try read(offset: offset, length: length, priority: URLSessionTask.highPriority, readAhead: false)
+    func readMetadata(offset: Int64, length: Int, failures: TransportFailureRecorder? = nil) throws -> Data {
+        try read(offset: offset, length: length, priority: URLSessionTask.highPriority, readAhead: false, failures: failures)
     }
 
-    private func read(offset: Int64, length: Int, priority: Float, readAhead: Bool) throws -> Data {
+    private func read(
+        offset: Int64, length: Int, priority: Float, readAhead: Bool, failures: TransportFailureRecorder?
+    ) throws -> Data {
         guard offset >= 0, length > 0 else { return Data() }
         guard Int64(length) <= Int64.max - offset else { throw PlaybackCacheError.invalidResponse }
         try checkCancellation()
@@ -1176,7 +1191,7 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
         }) {
             _ = lock.wait(until: Date().addingTimeInterval(15))
             lock.unlock()
-            return try read(offset: offset, length: length, priority: priority, readAhead: readAhead)
+            return try read(offset: offset, length: length, priority: priority, readAhead: readAhead, failures: failures)
         }
         // Playback caught up with a prefetch of these bytes. Promote it and
         // wait a bounded moment rather than fetching the same bytes twice. Past
@@ -1195,7 +1210,7 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
             if cached.contains(requested) {
                 sharedFetchCount += 1
                 lock.unlock()
-                return try read(offset: offset, length: length, priority: priority, readAhead: readAhead)
+                return try read(offset: offset, length: length, priority: priority, readAhead: readAhead, failures: failures)
             }
             // Cancelled during the wait: start no new request.
             do {
@@ -1225,7 +1240,7 @@ nonisolated final class PlaybackCacheScope: @unchecked Sendable {
         let firstByte = FirstByteMark()
         let response: PlaybackRangeResponse
         do {
-            response = try loader.load(url: sourceURL, range: fetchRange, priority: priority) {
+            response = try loader.load(url: sourceURL, range: fetchRange, priority: priority, failures: failures) {
                 guard firstByte.mark() else { return }
                 throughput.requestStarted(waited: ProcessInfo.processInfo.systemUptime - requestStarted)
             }

@@ -162,7 +162,7 @@ private nonisolated final class FlakyByteSource: FFmpegByteSource {
     let contentLength: Int64? = 65_536
     private var failed = false
 
-    func read(offset: Int64, length: Int, priority: Float) throws -> Data {
+    func read(offset: Int64, length: Int, priority: Float, failures: TransportFailureRecorder?) throws -> Data {
         guard failed else {
             failed = true
             throw FFmpegTransportError.httpStatus(503)

@@ -10,8 +10,23 @@ import Foundation
 nonisolated final class TransportFailureRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var last: PlaybackTransportFailure?
+    private var retrying: PlaybackTransportFailure?
     private var servedSinceReset = false
     private var firstServedRead: (@Sendable () -> Void)?
+
+    var retryingFailure: PlaybackTransportFailure? {
+        lock.withLock { retrying }
+    }
+
+    /// The demuxer reads serially. Only its blocking read can own a retry.
+    func beginRetry(after error: Error) {
+        let failure = PlaybackTransportFailure(error)
+        lock.withLock { retrying = failure }
+    }
+
+    func endRetry() {
+        lock.withLock { retrying = nil }
+    }
 
     var lastFailure: PlaybackTransportFailure? {
         lock.withLock { last }
@@ -21,6 +36,7 @@ nonisolated final class TransportFailureRecorder: @unchecked Sendable {
     func reset() {
         lock.withLock {
             last = nil
+            retrying = nil
             servedSinceReset = false
         }
     }

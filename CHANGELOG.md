@@ -8,6 +8,14 @@ or reach it from one it can.
 Write them for someone adopting or upgrading the package: one short bullet
 per change, grouped under Added, Changed, Removed and Fixed.
 
+## Unreleased
+
+### Added
+
+- `PlayerEngine.retryingTransportFailure` reports the HTTP status or URL
+  error while a playback read retries, with or without the cache. It
+  defaults to `nil` for other conformers.
+
 ## 2.4.0
 
 December 2026. Two sound options, subtitle sync on request and in
