@@ -8,13 +8,18 @@ or reach it from one it can.
 Write them for someone adopting or upgrading the package: one short bullet
 per change, grouped under Added, Changed, Removed and Fixed.
 
-## Unreleased
+## 2.5.0
+
+December 2026. A host can now tell when playback is waiting for a network
+retry and give it time to finish before declaring a start stalled. The
+retry policy and native libraries are unchanged.
 
 ### Added
 
 - `PlayerEngine.retryingTransportFailure` reports the HTTP status or URL
-  error while a playback read retries, with or without the cache. It
-  defaults to `nil` for other conformers.
+  error while a foreground read retries, with or without the cache. It
+  clears on success, cancellation or failure. Background cache fills leave
+  it alone. Other conformers inherit a default of `nil`.
 
 ## 2.4.0
 
