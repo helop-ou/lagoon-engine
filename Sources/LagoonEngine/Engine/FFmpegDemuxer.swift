@@ -108,7 +108,8 @@ nonisolated struct DemuxedStream {
     let videoReorderDepth: Int
 }
 
-// Call only on the engine's demux queue: nothing here is thread-safe.
+// Confined to the demux queue except for interruption and the locked
+// transport failure snapshots.
 nonisolated final class FFmpegDemuxer {
     enum ReadResult {
         case video(CMSampleBuffer)
@@ -127,6 +128,10 @@ nonisolated final class FFmpegDemuxer {
     private var transport: FFmpegNetworkTransport?
     /// Outlives `close()`, which a failed open calls before the engine asks.
     private let transportFailures = TransportFailureRecorder()
+
+    var retryingTransportFailure: PlaybackTransportFailure? {
+        isInterrupted ? nil : transportFailures.retryingFailure
+    }
 
     /// What the network last answered a failed read with, since the last open.
     var lastTransportFailure: PlaybackTransportFailure? {
@@ -653,7 +658,7 @@ nonisolated final class FFmpegDemuxer {
         if let disc, let cacheScope = cacheSession?.directScope {
             do {
                 let volume = try UDFVolume(
-                    source: PlaybackCacheDiscSource(source: cacheScope),
+                    source: PlaybackCacheDiscSource(source: cacheScope, failures: transportFailures),
                     budget: DiscReadBudget(isCancelled: { [weak self] in self?.isInterrupted ?? true })
                 )
                 let title = try DiscTitle.mainTitle(

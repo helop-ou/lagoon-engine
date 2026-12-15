@@ -131,6 +131,7 @@ private nonisolated final class DistantLoader: PlaybackRangeLoading, @unchecked 
         url: URL,
         range: PlaybackByteRange,
         priority: Float,
+        failures: TransportFailureRecorder? = nil,
         firstByte: @escaping @Sendable () -> Void
     ) throws -> PlaybackRangeResponse {
         Thread.sleep(forTimeInterval: firstByteDelay)

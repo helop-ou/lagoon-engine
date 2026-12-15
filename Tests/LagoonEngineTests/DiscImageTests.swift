@@ -673,7 +673,7 @@ private final class RecordingByteSource: FFmpegByteSource {
     private(set) var reads: [(offset: Int64, length: Int)] = []
     private(set) var anchors: [(byteOffset: Int64, timeFraction: Double)] = []
 
-    func read(offset: Int64, length: Int, priority: Float) throws -> Data {
+    func read(offset: Int64, length: Int, priority: Float, failures: TransportFailureRecorder?) throws -> Data {
         reads.append((offset, length))
         return Data(repeating: UInt8(truncatingIfNeeded: offset), count: length)
     }

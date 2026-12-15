@@ -49,7 +49,7 @@ private nonisolated final class MalformedByteSource: FFmpegByteSource {
     let contentLength: Int64? = .max
     let extraBytes: Int
     init(extraBytes: Int = 1) { self.extraBytes = extraBytes }
-    func read(offset: Int64, length: Int, priority: Float) throws -> Data {
+    func read(offset: Int64, length: Int, priority: Float, failures: TransportFailureRecorder?) throws -> Data {
         Data(repeating: 0, count: length + extraBytes)
     }
     func setTimelineAnchor(byteOffset: Int64, timeFraction: Double) {}

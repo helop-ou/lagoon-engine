@@ -114,7 +114,8 @@ nonisolated final class FFmpegCachedIO {
             guard let data = try? source.read(
                 offset: offset + Int64(result.count),
                 length: count - result.count,
-                priority: URLSessionTask.highPriority
+                priority: URLSessionTask.highPriority,
+                failures: failures
             ), !data.isEmpty else { break }
             result.append(data.prefix(count - result.count))
         }
@@ -131,7 +132,8 @@ nonisolated final class FFmpegCachedIO {
             let data = try source.read(
                 offset: position,
                 length: Int(size),
-                priority: URLSessionTask.highPriority
+                priority: URLSessionTask.highPriority,
+                failures: failures
             )
             guard !data.isEmpty else { return avIOErrorEOF }
             guard data.count <= Int(size), Int64(data.count) <= Int64.max - position else { return avIOErrorIO }

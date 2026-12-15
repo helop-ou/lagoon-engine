@@ -65,6 +65,11 @@ host's side of this.
   audio and video read, so one slow subtitle segment stalls playback. See
   [subtitles](reference/codecs.md#subtitles).
 - Cache incompatibility changes the byte source, never the security policy.
+- A host can poll `PlayerEngine.retryingTransportFailure` for the HTTP
+  status or URL error while a read waits to retry or tries again. It clears
+  when the read succeeds, gives up or is cancelled. Background cache fills
+  never set it. A read that gives up still reports its final failure through
+  `PlaybackEngineFailure.transport`.
 - Failures stay failures: only a successfully read resource ends in EOF.
 
 Details: [transport](reference/transport.md) and the [FFmpeg build

@@ -7,7 +7,7 @@ nonisolated protocol FFmpegByteSource: AnyObject {
     var requestSize: Int64 { get }
     /// The length AVIO reports for `SEEK_SIZE`, nil while it is unknown.
     var contentLength: Int64? { get }
-    func read(offset: Int64, length: Int, priority: Float) throws -> Data
+    func read(offset: Int64, length: Int, priority: Float, failures: TransportFailureRecorder?) throws -> Data
     func setTimelineAnchor(byteOffset: Int64, timeFraction: Double)
 }
 
@@ -19,18 +19,22 @@ nonisolated extension PlaybackCacheScope: FFmpegByteSource {}
 /// from the cache that later streams the title.
 nonisolated final class PlaybackCacheDiscSource: DiscImageSource {
     private let source: any FFmpegByteSource
+    private let failures: TransportFailureRecorder?
 
-    public init(source: any FFmpegByteSource) {
+    public init(source: any FFmpegByteSource, failures: TransportFailureRecorder? = nil) {
         self.source = source
+        self.failures = failures
     }
 
     var imageLength: Int64? { source.contentLength }
 
     func read(at offset: Int64, count: Int) throws -> Data {
         if let cache = source as? PlaybackCacheScope {
-            return try cache.readMetadata(offset: offset, length: count)
+            return try cache.readMetadata(offset: offset, length: count, failures: failures)
         }
-        return try source.read(offset: offset, length: count, priority: URLSessionTask.highPriority)
+        return try source.read(
+            offset: offset, length: count, priority: URLSessionTask.highPriority, failures: failures
+        )
     }
 }
 
@@ -49,14 +53,17 @@ nonisolated final class DiscImageStream: FFmpegByteSource {
 
     var contentLength: Int64? { map.length }
 
-    func read(offset: Int64, length: Int, priority: Float) throws -> Data {
+    func read(
+        offset: Int64, length: Int, priority: Float, failures: TransportFailureRecorder? = nil
+    ) throws -> Data {
         guard length > 0, let position = map.locate(offset) else { return Data() }
         // Never read across an extent boundary: the next bytes live elsewhere
         // in the image. AVIO accepts the short read.
         return try source.read(
             offset: position.imageOffset,
             length: min(length, position.available),
-            priority: priority
+            priority: priority,
+            failures: failures
         )
     }
 
