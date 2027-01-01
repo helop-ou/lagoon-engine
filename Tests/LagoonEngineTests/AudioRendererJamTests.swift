@@ -99,6 +99,18 @@ struct AudioRendererJamTests {
         #expect(steps == [.replaceRenderer, .replaceRenderer, .decodeLocally, .replaceRenderer])
     }
 
+    @Test func refillsAreAllowedUntilTheyComeTooFast() {
+        var limit = AudioRendererRefillLimit()
+        let burst = (0 ..< 8).map { limit.allowsRefill(at: start + .milliseconds(300 * $0)) }
+        // The seventh ends it, and the fresh renderer starts from none.
+        #expect(burst == [true, true, true, true, true, true, false, true])
+
+        // Route changes some time apart never add up.
+        var spaced = AudioRendererRefillLimit()
+        let changes = (0 ..< 20).map { spaced.allowsRefill(at: start + .seconds(4 * $0)) }
+        #expect(!changes.contains(false))
+    }
+
     // MARK: - A renderer that really fails
 
     /// Nothing injected into the renderer here. HE-AAC described by its bare
@@ -230,6 +242,66 @@ struct AudioRendererJamTests {
         try await Task.sleep(for: .seconds(1))
         #expect(failures.count == 1)
         #expect(engine.audioRendererJamCount == 3)
+        await engine.shutdownAndRetire()
+    }
+
+    // MARK: - An output that keeps asking for a refill
+
+    /// The output changes each time playback starts, so every refill asks
+    /// for the next one.
+    @MainActor
+    private static func engine(
+        outputLoop loop: PlaybackDiagnosticFaultGate.AudioRendererJam
+    ) throws -> SampleBufferPlayerEngine {
+        let url = try #require(Bundle.module.url(forResource: "minute", withExtension: "mp4", subdirectory: "AAC"))
+        SampleBufferPlayerEngine.mutesAudioForTesting = true
+        let engine = SampleBufferPlayerEngine()
+        engine.simulateAudioOutputLoopForRegression(loop)
+        engine.prepare(url: url, startSeconds: 0, initialAudioOrdinal: nil)
+        engine.attach(displayLayer: AVSampleBufferDisplayLayer())
+        return engine
+    }
+
+    @MainActor
+    @Test func aFreshRendererEndsALoopOfRefills() async throws {
+        let engine = try Self.engine(outputLoop: .thisRenderer)
+        var failure: PlaybackEngineFailure?
+        engine.onError = { failure = $0 }
+
+        try await waitUntil { failure != nil || engine.timePosition > 2 && engine.audioDeliveryLeadSeconds > 0.2 }
+        #expect(failure == nil)
+        #expect(engine.timePosition > 2)
+        #expect(engine.audioOutputPathDiagnostic == "compressed")
+        await engine.shutdownAndRetire()
+    }
+
+    @MainActor
+    @Test func aTrackWhoseRefillsLoopOnTheFreshRendererTooIsDecodedHere() async throws {
+        let engine = try Self.engine(outputLoop: .whilePassedThrough)
+        var failure: PlaybackEngineFailure?
+        engine.onError = { failure = $0 }
+
+        try await waitUntil { failure != nil || engine.timePosition > 2 && engine.audioDeliveryLeadSeconds > 0.2 }
+        #expect(failure == nil)
+        #expect(engine.timePosition > 2)
+        #expect(engine.audioOutputPathDiagnostic == "LPCM")
+        await engine.shutdownAndRetire()
+    }
+
+    @MainActor
+    @Test func refillsThatNeverStopAreTheHostsToAnswer() async throws {
+        let engine = try Self.engine(outputLoop: .always)
+        var failures: [PlaybackEngineFailure] = []
+        engine.onError = { failures.append($0) }
+
+        try await waitUntil { !failures.isEmpty }
+        #expect(failures.first?.cause == .delivery)
+        #expect(failures.first?.detail?.stage == .audioRenderer)
+        // Said once, and the seeking ends with it.
+        let recoveries = engine.audioRendererRecoveryCount
+        try await Task.sleep(for: .seconds(1))
+        #expect(failures.count == 1)
+        #expect(engine.audioRendererRecoveryCount == recoveries)
         await engine.shutdownAndRetire()
     }
 }

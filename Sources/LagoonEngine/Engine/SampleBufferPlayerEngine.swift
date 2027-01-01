@@ -144,6 +144,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     /// remembers each track's jams so one that comes back gets the next step.
     @ObservationIgnored var audioJamDetector = AudioRendererJamDetector()
     @ObservationIgnored private var audioFaultStreaks: [Int32: AudioRendererFaultStreak] = [:]
+    @ObservationIgnored private var audioRefillLimit = AudioRendererRefillLimit()
     @ObservationIgnored private var audioRendererRecoveryExhausted = false
     /// Jams confirmed, whatever was done about each.
     private(set) var audioRendererJamCount = 0
@@ -1750,6 +1751,9 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             startBufferFill()
             onPlaybackStarted?()
         }
+        #if DEBUG
+        postInjectedAudioOutputChange()
+        #endif
         // Every open and seek.
         onSeekReady?()
         os_signpost(
@@ -1887,7 +1891,8 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
 
     /// After an automatic flush AVFoundation requires our flush to be
     /// serialized with enqueueing. `seek` does that on `pumpQueue` and
-    /// refills from the playhead.
+    /// refills from the playhead. Refills that keep coming are a fault of
+    /// the renderer, and end like one.
     private func recoverAudioRenderer(
         _ renderer: AVSampleBufferAudioRenderer,
         from flushTime: CMTime?,
@@ -1896,7 +1901,12 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         guard !shutdownRequested,
               renderer === audioRenderer,
               !audioRendererRecoveryInProgress,
+              !audioRendererRecoveryExhausted,
               audioRendererReplacementID == nil else { return }
+        guard audioRefillLimit.allowsRefill(at: .now) else {
+            recoverAudioRenderer(renderer, after: .rendererUnsettled)
+            return
+        }
         audioRendererRecoveryInProgress = true
         defer { audioRendererRecoveryInProgress = false }
         let notifiedTime = flushTime?.seconds
@@ -1906,6 +1916,10 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
             timePosition
         }
         audioRendererRecoveryCount += 1
+        EngineDiagnostics.record(.playbackRendererRecovery, [
+            "recovery": .string(String(describing: reason)),
+            "position": .double(recoveryPosition.rounded(toPlaces: 1)),
+        ])
         os_signpost(
             .event,
             log: PlaybackPerformance.log,
@@ -1998,7 +2012,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
                     switch replacement {
                     case .mediaServicesReset:
                         self.mediaServicesResetRecoveryCount += 1
-                    case .rendererFailed, .rendererJammed:
+                    case .rendererFailed, .rendererJammed, .rendererUnsettled:
                         self.audioRendererRecoveryCount += 1
                     }
                     self.audioRendererReplacementID = nil
@@ -2045,7 +2059,7 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
         recoverAudioRenderer(renderer, after: .rendererJammed)
     }
 
-    /// The next step for a renderer that failed or jammed. Replaced every
+    /// The next step for a renderer at fault. Replaced every
     /// time, a renderer that fails on a track's first packet failed again at
     /// once: hundreds of renderers in a few seconds, and nothing played.
     private func recoverAudioRenderer(_ renderer: AVSampleBufferAudioRenderer, after fault: AudioRendererReplacement) {
@@ -2166,6 +2180,24 @@ public final class SampleBufferPlayerEngine: PlayerEngine, PlayerEngineDiagnosti
     public func simulateAudioRendererFlushForRegression() {
         guard let audioRenderer else { return }
         recoverAudioRenderer(audioRenderer, from: nil, reason: "regression")
+    }
+
+    /// Regression hook for an audio output that changes each time playback
+    /// starts, so that every refill asks for another. Nil lifts it.
+    func simulateAudioOutputLoopForRegression(_ loop: PlaybackDiagnosticFaultGate.AudioRendererJam?) {
+        diagnosticFaultGate.setAudioOutputLoop(loop)
+    }
+
+    /// Posts what the system does, in a later turn as it does.
+    private func postInjectedAudioOutputChange() {
+        let passesThrough = shared.withLock { $0.selectedAudio?.passesThrough ?? true }
+        guard !isPaused, diagnosticFaultGate.audioOutputChangesOnStart(passesThrough: passesThrough) else { return }
+        Task { @MainActor [weak self] in
+            guard let self, let renderer = self.audioRenderer else { return }
+            let center = NotificationCenter.default
+            center.post(name: .AVSampleBufferAudioRendererOutputConfigurationDidChange, object: renderer)
+            center.post(name: .AVSampleBufferAudioRendererWasFlushedAutomatically, object: renderer)
+        }
     }
 
     /// Regression hook for hard failure, which cannot be induced on demand.
@@ -4727,11 +4759,14 @@ nonisolated enum AudioRendererReplacement: Equatable {
     /// The renderer stopped taking audio while its status stayed
     /// `rendering`. Playback resumes on its own, as after a failure.
     case rendererJammed
+    /// The system kept flushing the renderer or changing its output, and
+    /// each refill brought the next. Resumes on its own too.
+    case rendererUnsettled
 
     var staysPaused: Bool {
         switch self {
         case .mediaServicesReset: true
-        case .rendererFailed, .rendererJammed: false
+        case .rendererFailed, .rendererJammed, .rendererUnsettled: false
         }
     }
 
@@ -4740,6 +4775,7 @@ nonisolated enum AudioRendererReplacement: Equatable {
         case .mediaServicesReset: "mediaServicesReset"
         case .rendererFailed: "rendererFailed"
         case .rendererJammed: "rendererJammed"
+        case .rendererUnsettled: "rendererUnsettled"
         }
     }
 
@@ -4755,7 +4791,7 @@ nonisolated enum AudioRendererReplacement: Equatable {
             } else {
                 "Playback audio failed and could not be restarted."
             }
-        case .rendererJammed:
+        case .rendererJammed, .rendererUnsettled:
             "Playback audio stopped and could not be restarted."
         }
     }
