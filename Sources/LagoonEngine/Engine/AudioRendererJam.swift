@@ -58,8 +58,32 @@ nonisolated struct AudioRendererJamDetector: Equatable {
     }
 }
 
-/// What is done about a renderer that failed or jammed, by how many times
-/// one did, one after another, on the same track.
+/// Counts the refills the system asks for, by flushing the audio renderer or
+/// changing its output. A refill restarts the audio, which can make the
+/// system ask again: one title went round 90 times in 28 seconds, until it
+/// was paused.
+nonisolated struct AudioRendererRefillLimit: Equatable {
+    /// One route change posts both notifications, and can come in parts.
+    static let maximumRefills = 6
+    static let window: Duration = .seconds(10)
+
+    private var refills: [ContinuousClock.Instant] = []
+
+    /// Whether another refill is worth trying. Counts it if so, and starts
+    /// over if not, as the renderer is replaced then.
+    mutating func allowsRefill(at now: ContinuousClock.Instant) -> Bool {
+        refills.removeAll { now - $0 > Self.window }
+        guard refills.count < Self.maximumRefills else {
+            refills.removeAll()
+            return false
+        }
+        refills.append(now)
+        return true
+    }
+}
+
+/// What is done about a renderer that failed, jammed or kept asking for a
+/// refill, by how many times one did, one after another, on the same track.
 nonisolated enum AudioRendererRecoveryStep: String, Equatable {
     /// A fresh renderer. A failed one cannot be cleared in place.
     case replaceRenderer = "replaced"

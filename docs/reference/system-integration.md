@@ -75,7 +75,15 @@ can balance it, or the lifecycle bench can no longer see a leak.
 ### Audio renderer failure
 
 - `WasFlushedAutomatically` and `OutputConfigurationDidChange` are
-  recoverable: both reseek from the playhead.
+  recoverable: both reseek from the playhead. That refill restarts the audio,
+  which can bring the next notification. An Apple TV playing E-AC-3 over HDMI
+  sought to one spot about 90 times in 28 seconds, until it was paused. So
+  `AudioRendererRefillLimit` allows six in ten seconds, and the next one
+  takes the steps of a renderer that failed (below), reported as
+  `rendererUnsettled`. Each refill is recorded with its reason,
+  `automaticFlush` or `outputConfiguration`. What started the loop on the
+  Apple TV is not known, and the tests inject it
+  (`simulateAudioOutputLoopForRegression`).
 - A hard failure posts no notification. It shows only in the KVO-observable
   `status` ("terminal status from which recovery is not always possible").
   Unobserved, a failed renderer plays the film in silence and reports nothing.

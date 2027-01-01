@@ -11,8 +11,9 @@ nonisolated final class PlaybackDiagnosticFaultGate: @unchecked Sendable {
     private var isAudioDeliverySuspended = false
     private var audioRendererJam: AudioRendererJam?
     private var jamBudgetSeconds = 0.0
+    private var audioOutputLoop: AudioRendererJam?
 
-    /// Which renderers an injected jam stops.
+    /// Which renderers an injected jam or output loop affects.
     enum AudioRendererJam: Equatable {
         /// The one playing now. Its replacement is healthy.
         case thisRenderer
@@ -58,8 +59,22 @@ nonisolated final class PlaybackDiagnosticFaultGate: @unchecked Sendable {
     func noteAudioRendererReplaced() {
         condition.lock()
         if audioRendererJam == .thisRenderer { audioRendererJam = nil }
+        if audioOutputLoop == .thisRenderer { audioOutputLoop = nil }
         jamBudgetSeconds = Self.jamBudget
         condition.unlock()
+    }
+
+    func setAudioOutputLoop(_ loop: AudioRendererJam?) {
+        condition.lock()
+        audioOutputLoop = isCancelled ? nil : loop
+        condition.unlock()
+    }
+
+    func audioOutputChangesOnStart(passesThrough: Bool) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        guard let audioOutputLoop else { return false }
+        return audioOutputLoop != .whilePassedThrough || passesThrough
     }
 
     var audioDeliverySuspended: Bool {
@@ -95,6 +110,7 @@ nonisolated final class PlaybackDiagnosticFaultGate: @unchecked Sendable {
         isDemuxDeliverySuspended = false
         isAudioDeliverySuspended = false
         audioRendererJam = nil
+        audioOutputLoop = nil
         condition.broadcast()
         condition.unlock()
     }
